@@ -54,6 +54,19 @@ Engine rule (measure.ts): a word of 4+ letters is stretched when it takes STRETC
 letter than the speaker's own median (GUESS: 1.6). Landed = 2 or more stretched words a minute (GUESS).
 Known gap: code does not check that the stretched word is a key word.
 
+## Waqas's own model of good feedback (02:58:47 to 03:00:50)
+
+Waqas demonstrated his AI coach live. He spoke on "one morning routine that changed my life":
+"Here are the two reasons ... Number one ... Number two ..." The coach replied in three parts:
+- What you did well: "You did a fantastic job opening a loop. You said, 'Here are two reasons', which
+  gave a clear structure and really helped the listener follow along."
+- What limited your impact: "You mostly kept a similar tone throughout ... adding a tiny pause after
+  each of your reasons would have given them a bit more weight."
+- "One high leverage fix for the next attempt. Focus on using a slight pause after each key point."
+Waqas's verdict: "I loved the feedback."
+
+This is the shape Last Row follows: one win that quotes the speaker, one gap, one fix for next time.
+
 ## Choosing the one fix
 
 - Order: structure, then pauses, then vocal variety. Structure is "80% of everything".
@@ -71,8 +84,9 @@ Known gap: code does not check that the stretched word is a key word.
   thinking clearly and speaking in a structured manner." (01:20:31)
 - Introversion: "Introversion and extroversion has nothing to do with the speaking skills."
   (01:23:07 to 01:25:36)
-- Stammering and stuttering: Waqas treats them with care as social-confidence issues, not faults,
-  and recommends private daily recording. (03:14:00)
+- Stammering and stuttering: Waqas treats them with care as social-confidence issues, not faults:
+  "be the vulnerable one ... I might stutter a bit but I'm working on it ... but do the practice",
+  with two to three minutes of private recording a day. (03:14:00 to 03:16:07)
 - Enthusiasm and energy (pattern 1), whisper (pattern 2), volume and "speak for the last row",
   breathing, hands, eye contact: taught in the lecture but not measured from audio in this version,
   so the coach stays silent on them.
@@ -82,6 +96,8 @@ Known gap: code does not check that the stretched word is a key word.
 
 ## Practice
 
-- "One minute table topics with camera": pick one topic, speak for about one minute, follow the
-  structure, record it. (02:51:46)
+- "One minute table topics with camera": "pick one topic, speak for exactly one minute, follow the
+  structure, tonality, volume, engagement, record it on camera ... the camera adds real pressure."
+  Not a mirror: "mirror does not give you feedback." (02:51:46)
+- "Confidence is not built by motivation. It is built by repetitions." (00:45:46)
 - Aim for "10 to 12 in a 30-day period". "One to three minutes every day." (02:54:44)
