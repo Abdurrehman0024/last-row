@@ -42,3 +42,6 @@ next-env.d.ts
 
 # local audio samples (never commit)
 samples/
+
+# raw lecture transcript: contains participants' names and emails (never commit)
+private/
