@@ -93,3 +93,21 @@ export function afterStop(
   }
   return { next: "upload" };
 }
+
+/**
+ * What survives a return to Home. With cacheComponents, Next hides a left page in React's
+ * <Activity> instead of unmounting it, so coming back (a link, "Back to today", the browser's
+ * Back button) restores the recorder exactly as it was. Only real pending work survives:
+ * a stop or upload still running (`busy`), or a take that is on the phone but not uploaded.
+ * Everything else, including a save that already finished, starts again from a fresh recorder.
+ */
+export function stageOnReturn(stage: Stage, { busy }: { busy: boolean }): Stage {
+  if (busy) return stage;
+  if (stage.name === "interrupted" || stage.name === "upload_failed") return stage;
+  return { name: "idle" };
+}
+
+/** The stage to draw: an idle recorder with nothing left today shows the daily limit instead. */
+export function shownStage(stage: Stage, left: number): Stage {
+  return stage.name === "idle" && left <= 0 ? { name: "limit", message: "" } : stage;
+}

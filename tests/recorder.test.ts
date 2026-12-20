@@ -1,6 +1,6 @@
 // The one-tap recorder on Home: pure logic behind the button and its messages.
 import { describe, expect, test } from "vitest";
-import { afterStop, buttonFor, fmt, isLive, micMessage, type Stage } from "../lib/recordings/recorder-ui";
+import { afterStop, buttonFor, fmt, isLive, micMessage, shownStage, stageOnReturn, type Stage } from "../lib/recordings/recorder-ui";
 import { MIN_SECONDS } from "../lib/recordings/rules";
 
 const take = { key: "local-1", recordingId: null, blob: new Blob(), mimeType: "audio/mp4", seconds: 30, savedAt: 0 };
@@ -78,5 +78,37 @@ describe("recorder words", () => {
       ...(["idle", "starting", "recording", "saving", "too_short"] as const).map((name) => buttonFor({ name } as Stage)),
     ];
     expect(JSON.stringify(words)).not.toMatch(/[–—]/);
+  });
+});
+
+// Owner report: after feedback, "Back to today" showed the old "Saving your recording" screen
+// with a stopped timer. With cacheComponents, Next keeps Home alive in a hidden <Activity> and
+// restores its state on return, so Home must decide what survives a return.
+describe("returning to Home", () => {
+  const idle: Stage = { name: "idle" };
+  test("a finished save (the upload is done, the page moved on) comes back as a fresh recorder", () => {
+    expect(stageOnReturn({ name: "saving" }, { busy: false })).toEqual(idle);
+  });
+  test("terminal stages reset to idle", () => {
+    expect(stageOnReturn({ name: "too_short", why: "x" }, { busy: false })).toEqual(idle);
+    expect(stageOnReturn({ name: "mic_error", message: "x" }, { busy: false })).toEqual(idle);
+    expect(stageOnReturn({ name: "recording" }, { busy: false })).toEqual(idle);
+    expect(stageOnReturn({ name: "starting" }, { busy: false })).toEqual(idle);
+    expect(stageOnReturn(idle, { busy: false })).toEqual(idle);
+  });
+  test("an upload still in flight keeps showing as saving", () => {
+    expect(stageOnReturn({ name: "saving" }, { busy: true })).toEqual({ name: "saving" });
+  });
+  test("a take that is not uploaded yet keeps its choice on screen", () => {
+    const interrupted: Stage = { name: "interrupted", take, why: "w" };
+    const failed: Stage = { name: "upload_failed", take, message: "m" };
+    expect(stageOnReturn(interrupted, { busy: false })).toBe(interrupted);
+    expect(stageOnReturn(failed, { busy: false })).toBe(failed);
+  });
+  test("the daily limit is read again from the latest count, not kept from before", () => {
+    expect(stageOnReturn({ name: "limit", message: "x" }, { busy: false })).toEqual(idle);
+    expect(shownStage(idle, 0)).toEqual({ name: "limit", message: "" });
+    expect(shownStage(idle, 2)).toEqual(idle);
+    expect(shownStage({ name: "saving" }, 0)).toEqual({ name: "saving" });
   });
 });

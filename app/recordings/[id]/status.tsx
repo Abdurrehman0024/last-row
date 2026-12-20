@@ -9,6 +9,9 @@ import { Screen, type Tone } from "@/components/screen";
 import { RecordLink } from "@/components/record-button";
 import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
+import { PlayRecording } from "@/components/play-recording";
+import { DeleteRecordings } from "@/components/delete-recordings";
+import { fixKey, type Teachings } from "@/lib/assistant/teach";
 
 type Row = {
   id: string;
@@ -18,10 +21,11 @@ type Row = {
   seconds: number | string | null;
   error: string | null;
   processing_started_at: string | null;
+  fix: string | null; // the fix this feedback gave (null: everything landed)
 };
 
 // Only what the student sees. Scores (checks) are never shown.
-const COLUMNS = "id, status, topic, feedback, seconds, error, processing_started_at";
+const COLUMNS = "id, status, topic, feedback, seconds, error, processing_started_at, fix";
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
@@ -48,6 +52,38 @@ function Said({ text }: { text: string }) {
   );
 }
 
+/**
+ * "What Waqas teaches": one or two of his own lines from the lecture for the fix just given,
+ * each with its lecture time. Quiet on purpose: the fix above is the one thing to act on.
+ */
+function Teaches({ quotes }: { quotes: Teachings[keyof Teachings] }) {
+  if (!quotes.length) return null;
+  return (
+    <section aria-labelledby="teaches" className="flex flex-col gap-3 border-t border-lit-line pt-5">
+      <h2 id="teaches" className="eyebrow font-semibold tracking-[0.1em] text-lit-muted">
+        What Waqas teaches
+      </h2>
+      {quotes.map((q) => (
+        <figure key={q.time + q.quote} className="flex flex-col gap-1">
+          <blockquote className="text-[17px] leading-normal">&ldquo;{noDashes(q.quote)}&rdquo;</blockquote>
+          {q.time && (
+            <figcaption className="text-sm text-lit-muted">
+              Lecture, <span className="tabular-nums">{q.time}</span>
+            </figcaption>
+          )}
+        </figure>
+      ))}
+      {/* Slot: the "Hear Waqas do it" clip goes here once his audio clips exist. Nothing renders until then. */}
+      <Link
+        href="/ask"
+        className="-mx-2 flex min-h-11 items-center self-start rounded-full px-2 text-[15px] font-semibold text-lit-text underline underline-offset-4 hover:text-lit-muted"
+      >
+        Ask about this
+      </Link>
+    </section>
+  );
+}
+
 // Announced once per status change (the heading also gets focus when there is something to do).
 const ANNOUNCE: Record<Status, string> = {
   created: "Listening to your recording.",
@@ -57,7 +93,7 @@ const ANNOUNCE: Record<Status, string> = {
   failed: "Something went wrong on our side. Your recording is safe.",
 };
 
-export function RecordingStatus({ id }: { id: string }) {
+export function RecordingStatus({ id, teach }: { id: string; teach: Teachings }) {
   const [row, setRow] = useState<Row | null | undefined>(undefined);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -105,10 +141,10 @@ export function RecordingStatus({ id }: { id: string }) {
     return () => clearInterval(t);
   }, [row?.status, load]);
 
-  return <View row={row} notice={notice} busy={busy} onRetry={process} />;
+  return <View row={row} notice={notice} busy={busy} onRetry={process} teach={teach} />;
 }
 
-function View({ row, notice, busy, onRetry }: { row: Row | null | undefined; notice: string | null; busy: boolean; onRetry: () => void }) {
+function View({ row, notice, busy, onRetry, teach }: { row: Row | null | undefined; notice: string | null; busy: boolean; onRetry: () => void; teach: Teachings }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const shown = useRef<Status | null>(null);
   const status = row?.status ?? null;
@@ -198,6 +234,7 @@ function View({ row, notice, busy, onRetry }: { row: Row | null | undefined; not
               {row.topic}
               {secs > 0 && <span className="tabular-nums"> · {fmt(secs)}</span>}
             </p>
+            <PlayRecording id={row.id} label="Play your recording" tone="lit" className="mt-2" />
           </header>
           {f ? (
             <>
@@ -225,6 +262,7 @@ function View({ row, notice, busy, onRetry }: { row: Row | null | undefined; not
                   <Said text={f.fix} />
                 </p>
               </section>
+              <Teaches quotes={teach[fixKey(row.fix)]} />
             </>
           ) : (
             <p className="text-[17px] leading-normal">Your feedback is saved, but we couldn&apos;t show it. Reload to try again.</p>
@@ -234,10 +272,11 @@ function View({ row, notice, busy, onRetry }: { row: Row | null | undefined; not
               Talks of {PRACTICE_SECONDS} seconds or more count toward your week. This one was {fmt(secs)}.
             </p>
           )}
-          <div className="mt-auto pt-2">
+          <div className="mt-auto flex flex-col gap-2 pt-2">
             <Button variant="lit" asChild>
               <Link href="/home">Back to today</Link>
             </Button>
+            <DeleteRecordings id={row.id} tone="lit" />
           </div>
         </Screen>
       );
@@ -253,12 +292,14 @@ function View({ row, notice, busy, onRetry }: { row: Row | null | undefined; not
               {first}
             </h1>
             {rest && <p className="text-[17px] leading-normal text-muted">{rest}</p>}
+            <PlayRecording id={row.id} label="Play your recording" />
           </div>
           <div className="flex flex-col items-center gap-2">
             <RecordLink href="/home" size="md" label="Record again" caption="Record again" />
             <Button variant="ghost" size="sm" asChild>
               <Link href="/home">Back to today</Link>
             </Button>
+            <DeleteRecordings id={row.id} className="w-full" />
           </div>
         </Screen>
       );
@@ -283,6 +324,7 @@ function View({ row, notice, busy, onRetry }: { row: Row | null | undefined; not
             <Button variant="ghost" size="sm" asChild>
               <Link href="/home">Back to today</Link>
             </Button>
+            <DeleteRecordings id={row.id} />
           </div>
         </Screen>
       );

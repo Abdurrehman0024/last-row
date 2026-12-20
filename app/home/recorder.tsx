@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { UserRound } from "lucide-react";
 import { startRecording } from "@/lib/recorder";
 import { createClient } from "@/lib/supabase/client";
 import { BUCKET, DAILY_LIMIT_MESSAGE, MAX_SECONDS, MIN_SECONDS, contentTypeFor, extensionFor } from "@/lib/recordings/rules";
 import { deletePending, listPending, rekeyPending, savePending, type Pending } from "@/lib/recordings/pending";
-import { afterStop, buttonFor, fmt, isLive, micMessage, type Stage } from "@/lib/recordings/recorder-ui";
+import { afterStop, buttonFor, fmt, isLive, micMessage, shownStage, stageOnReturn, type Stage } from "@/lib/recordings/recorder-ui";
 import { Brand, Screen } from "@/components/screen";
 import { RecordButton } from "@/components/record-button";
 import { Spotlight } from "@/components/spotlight";
@@ -63,7 +63,8 @@ export function HomeRecorder({
   children: React.ReactNode;
 }) {
   const router = useRouter();
-  const [stage, setStage] = useState<Stage>(left > 0 ? { name: "idle" } : { name: "limit", message: "" });
+  const [current, setStage] = useState<Stage>({ name: "idle" });
+  const stage = shownStage(current, left); // idle with nothing left today shows the daily limit
   const [elapsed, setElapsed] = useState(0);
   const [cameraOn, setCameraOn] = useState(true);
   const [waiting, setWaiting] = useState<Pending[]>([]);
@@ -74,10 +75,12 @@ export function HomeRecorder({
   const stopRef = useRef<(() => Promise<Blob>) | null>(null);
   const audioRef = useRef<AudioContext | null>(null);
   const startedAt = useRef(0);
-
+  const stageRef = useRef(current);
   useEffect(() => {
-    listPending().then(setWaiting);
-  }, []);
+    stageRef.current = current;
+  }, [current]);
+
+  const busy = useRef(0); // a stop or an upload is running (real pending work)
 
   const closeAudio = useCallback(() => {
     audioRef.current?.close().catch(() => {});
@@ -85,8 +88,55 @@ export function HomeRecorder({
     setAudio(null);
   }, []);
 
+  /** Back to a fresh recorder: microphone, camera, AudioContext and timer all let go. */
+  const freshRecorder = useCallback(() => {
+    const video = preview.current;
+    (video?.srcObject as MediaStream | null)?.getTracks().forEach((t) => t.stop());
+    if (video) video.srcObject = null;
+    stopRef.current = null;
+    setStream(null);
+    closeAudio();
+    setElapsed(0);
+    setAnnounce("");
+    setStage({ name: "idle" });
+  }, [closeAudio]);
+
+  // Next keeps Home alive in a hidden <Activity> while another page shows, and Effects re-run when
+  // it shows again (node_modules/next/dist/docs/app/guides/preserving-ui-state.md). So every
+  // return to Home (a link, "Back to today", the browser's Back button, or the browser's own
+  // back-forward cache) re-reads the takes waiting on this phone and keeps only real pending
+  // work; a finished save or a stopped take comes back as a fresh recorder (stageOnReturn).
+  const returned = useRef(false);
+  useEffect(() => {
+    const comeBack = () => {
+      listPending().then(setWaiting);
+      if (stageOnReturn(stageRef.current, { busy: busy.current > 0 }).name === "idle" && stageRef.current.name !== "idle") freshRecorder();
+    };
+    if (returned.current) {
+      comeBack();
+      router.refresh(); // today's count, the week and the one fix may have changed while away
+    } else {
+      returned.current = true;
+      listPending().then(setWaiting);
+    }
+    const onPageShow = (e: PageTransitionEvent) => e.persisted && comeBack();
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, [freshRecorder, router]);
+
+  // The upload is done: reset to a fresh recorder in the same transition as the navigation, so
+  // Home never flashes idle before the feedback page and never comes back showing "Saving".
+  const leaveFor = useCallback(
+    (href: string) =>
+      startTransition(() => {
+        freshRecorder();
+        router.push(href);
+      }),
+    [freshRecorder, router],
+  );
+
   // Upload a take: create the row (or renew the URL), upload straight to storage, then go to its page.
-  const send = useCallback(
+  const upload = useCallback(
     async (take: Pending) => {
       setStage({ name: "saving" });
       let id = take.recordingId;
@@ -109,7 +159,7 @@ export function HomeRecorder({
         if (renewed.status === 409) {
           // Already uploaded earlier (the confirmation just got lost).
           await deletePending(take.key);
-          return router.push(`/recordings/${id}`);
+          return leaveFor(`/recordings/${id}`);
         }
         if (renewed.status !== 200) return setStage({ name: "upload_failed", take, message: "Upload failed. Your recording is safe on this phone." });
         path = renewed.data.path;
@@ -124,9 +174,21 @@ export function HomeRecorder({
       if (up.error) return setStage({ name: "upload_failed", take, message: "Upload failed. Your recording is safe on this phone." });
 
       await deletePending(take.key);
-      router.push(`/recordings/${id}`); // that page starts the processing
+      leaveFor(`/recordings/${id}`); // that page starts the processing
     },
-    [router],
+    [router, leaveFor],
+  );
+
+  const send = useCallback(
+    async (take: Pending) => {
+      busy.current += 1;
+      try {
+        await upload(take);
+      } finally {
+        busy.current -= 1;
+      }
+    },
+    [upload],
   );
 
   const stop = useCallback(
@@ -134,26 +196,31 @@ export function HomeRecorder({
       const stopFn = stopRef.current;
       if (!stopFn) return;
       stopRef.current = null; // one stop only, whatever triggered it
-      setStage({ name: "saving" });
-      setAnnounce("Recording stopped");
-      const blob = await stopFn();
-      const seconds = (Date.now() - startedAt.current) / 1000;
-      if (preview.current) preview.current.srcObject = null;
-      setStream(null);
-      closeAudio();
-      const next = afterStop(why, seconds, blob.size, MIN_SECONDS);
-      if (next.next === "too_short") return setStage({ name: "too_short", why: next.why });
-      const take: Pending = {
-        key: `local-${Date.now()}`,
-        recordingId: null,
-        blob,
-        mimeType: blob.type,
-        seconds: Math.min(seconds, MAX_SECONDS),
-        savedAt: Date.now(),
-      };
-      await savePending(take); // on the device before anything touches the network
-      if (next.next === "interrupted") return setStage({ name: "interrupted", take, why: next.why });
-      await send(take);
+      busy.current += 1;
+      try {
+        setStage({ name: "saving" });
+        setAnnounce("Recording stopped");
+        const blob = await stopFn();
+        const seconds = (Date.now() - startedAt.current) / 1000;
+        if (preview.current) preview.current.srcObject = null;
+        setStream(null);
+        closeAudio();
+        const next = afterStop(why, seconds, blob.size, MIN_SECONDS);
+        if (next.next === "too_short") return setStage({ name: "too_short", why: next.why });
+        const take: Pending = {
+          key: `local-${Date.now()}`,
+          recordingId: null,
+          blob,
+          mimeType: blob.type,
+          seconds: Math.min(seconds, MAX_SECONDS),
+          savedAt: Date.now(),
+        };
+        await savePending(take); // on the device before anything touches the network
+        if (next.next === "interrupted") return setStage({ name: "interrupted", take, why: next.why });
+        await send(take);
+      } finally {
+        busy.current -= 1;
+      }
     },
     [send, closeAudio],
   );
@@ -215,7 +282,7 @@ export function HomeRecorder({
   async function discard(take: Pending) {
     await deletePending(take.key);
     setWaiting((w) => w.filter((p) => p.key !== take.key));
-    setStage(left > 0 ? { name: "idle" } : { name: "limit", message: "" });
+    setStage({ name: "idle" });
   }
 
   const live = isLive(stage);
