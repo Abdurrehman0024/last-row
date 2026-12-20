@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient, ensureStudentRow } from "@/lib/supabase/admin";
 import { today } from "@/lib/recordings/service";
@@ -21,6 +22,8 @@ export default function RecordPage() {
 }
 
 async function Today() {
+  // Per-request: the auth check and today's date read the clock, which can't happen while prerendering.
+  await connection();
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
   if (!data.user) redirect("/login");
