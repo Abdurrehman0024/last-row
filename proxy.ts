@@ -60,6 +60,8 @@ export async function proxy(request: NextRequest) {
     if (!consented && path !== "/welcome") return redirectTo("/welcome");
     if (consented && path === "/welcome") return redirectTo("/home");
   }
+  // Recording moved onto Home (one tap starts it there); old /record links land on Home.
+  if (signedIn && path === "/record") return redirectTo("/home");
   return response;
 }
 

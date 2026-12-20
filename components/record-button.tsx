@@ -21,7 +21,13 @@ function Face({ size = "lg", kind = "record" }: Pick<Common, "size" | "kind">) {
         s.ring,
       )}
     >
-      <span className={cn("bg-on-amber", kind === "record" ? cn("rounded-full", s.record) : s.stop)} />
+      {/* Dot to square in place (Home's one-tap recorder), so the button morphs instead of being replaced. */}
+      <span
+        className={cn(
+          "bg-on-amber transition-[width,height,border-radius] duration-300 ease-house",
+          kind === "record" ? cn("rounded-full", s.record) : s.stop,
+        )}
+      />
     </span>
   );
 }
@@ -38,14 +44,14 @@ export function RecordButton({
   ...props
 }: Common & Omit<React.ComponentProps<"button">, "children">) {
   return (
-    <button type="button" aria-label={label} className={cn(wrap, "disabled:opacity-50", className)} {...props}>
+    <button type="button" aria-label={label} className={cn(wrap, "disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-60", className)} {...props}>
       <Face size={size} kind={kind} />
       {caption}
     </button>
   );
 }
 
-/** Record as a link (Home and the retake screen go to /record). */
+/** Record as a link (the retake screen goes back to Home, where one tap starts recording). */
 export function RecordLink({ href, size, label, caption, className }: Common & { href: string }) {
   return (
     <Link href={href} aria-label={label} className={cn(wrap, className)}>

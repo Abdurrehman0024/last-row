@@ -274,7 +274,7 @@ async function checkNoAudioAndLimit() {
 }
 
 async function checkConsent() {
-  const name = "8. no recording before consent: server refuses, pages send the student to /welcome";
+  const name = "8. no recording before consent: server refuses, pages send the student to /welcome (and /record to /home after)";
   const u = await makeUser("noconsent", false);
   const post = await http(u, "/api/recordings", { mimeType: "audio/mp4" });
   const { count } = await admin.from("recordings").select("id", { count: "exact", head: true }).eq("student_id", u.id);
@@ -293,13 +293,15 @@ async function checkConsent() {
     .select("id");
   const homeAfter = await page(u, "/home");
   const welcomeAfter = await page(u, "/welcome");
+  // Recording lives on Home now: old /record links land there (one tap on Home starts recording).
+  const recordAfter = await page(u, "/record");
   const postAfter = await http(u, "/api/recordings", { mimeType: "audio/mp4" });
   info(`before consent: POST /api/recordings → ${post.status} ${post.data.error}; rows=${count}; /home → ${home}; /record → ${record}; /welcome → ${welcome}`);
-  info(`student saves Welcome as themselves → ${save.error ? `error ${save.error.message}` : "ok"}; /home → ${homeAfter}; /welcome → ${welcomeAfter}; POST → ${postAfter.status}`);
+  info(`student saves Welcome as themselves → ${save.error ? `error ${save.error.message}` : "ok"}; /home → ${homeAfter}; /welcome → ${welcomeAfter}; /record → ${recordAfter}; POST → ${postAfter.status}`);
   report(
     name,
     post.status === 403 && post.data.error === "no_consent" && count === 0 && home === "307 /welcome" && record === "307 /welcome"
-      && welcome.startsWith("200") && !save.error && homeAfter.startsWith("200") && welcomeAfter === "307 /home" && postAfter.status === 201,
+      && welcome.startsWith("200") && !save.error && homeAfter.startsWith("200") && welcomeAfter === "307 /home" && recordAfter === "307 /home" && postAfter.status === 201,
     `POST before consent → ${post.status}, rows=${count}, after consent → ${postAfter.status}`,
   );
 }

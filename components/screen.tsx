@@ -16,11 +16,12 @@ export type Tone = keyof typeof TONES;
 export function Screen({
   tone = "default",
   className,
+  frameClassName,
   children,
   ...props
-}: React.ComponentProps<"main"> & { tone?: Tone }) {
+}: React.ComponentProps<"main"> & { tone?: Tone; frameClassName?: string }) {
   return (
-    <div className={cn("relative min-h-dvh w-full overflow-x-clip transition-colors duration-700 ease-house", TONES[tone])}>
+    <div className={cn("relative min-h-dvh w-full overflow-x-clip transition-colors duration-700 ease-house", TONES[tone], frameClassName)}>
       <main className={cn("screen-column relative gap-6", className)} {...props}>
         {children}
       </main>

@@ -3,15 +3,13 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Brand, Screen } from "@/components/screen";
-import { RecordLink } from "@/components/record-button";
-import { WeekDots } from "@/components/week-dots";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient, ensureStudentRow } from "@/lib/supabase/admin";
 import { homeSummary } from "@/lib/recordings/service";
-import { DAILY_LIMIT_MESSAGE } from "@/lib/recordings/rules";
 import { homeFixLine } from "@/lib/home";
 import { signOut } from "./actions";
+import { HomeRecorder } from "./recorder";
 
 export default function HomePage() {
   return (
@@ -44,29 +42,9 @@ async function Today() {
   if (!home.consented) redirect("/welcome");
   const fix = homeFixLine(home.currentFix, home.hasFeedback);
 
+  // The recorder lives on Home itself: one tap on the amber button starts recording in place.
   return (
-    <Screen>
-      <header className="flex items-center justify-between gap-4">
-        <Brand />
-        <WeekDots done={home.practised} />
-      </header>
-
-      <section className="flex flex-col gap-2.5">
-        <p className="eyebrow text-subtle">Today&apos;s topic</p>
-        <h1 className="text-[30px] leading-[1.18] font-semibold">{home.topic}</h1>
-        <p className="text-[15px] text-muted">Speak for 1 to 3 minutes.</p>
-      </section>
-
-      <div className="flex flex-1 flex-col items-center justify-center py-2">
-        {home.left > 0 ? (
-          <RecordLink href="/record" label="Tap to record" caption="Tap to record" />
-        ) : (
-          <p role="status" className="max-w-[300px] text-center text-[15px] leading-relaxed text-muted">
-            {DAILY_LIMIT_MESSAGE}
-          </p>
-        )}
-      </div>
-
+    <HomeRecorder topic={home.topic} left={home.left} practised={home.practised}>
       {fix ? (
         <section aria-labelledby="fix-heading" className="flex flex-col gap-2 rounded-card border border-amber bg-surface px-[18px] pt-[18px] pb-5">
           <h2 id="fix-heading" className="eyebrow font-semibold tracking-[0.12em] text-amber">
@@ -101,6 +79,6 @@ async function Today() {
           Sign out
         </Button>
       </form>
-    </Screen>
+    </HomeRecorder>
   );
 }

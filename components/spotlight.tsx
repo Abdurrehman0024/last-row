@@ -6,8 +6,12 @@ import { useEffect, useRef } from "react";
  * The spotlight behind the topic while recording. It grows with the voice, read from the
  * SAME microphone stream the recorder uses (no second getUserMedia). With reduced motion it
  * stays still. Never connected to the speakers, so there is no echo.
+ *
+ * `audio` is an AudioContext the caller created inside the record tap itself: iOS only lets an
+ * AudioContext run when it is created or resumed in a user gesture, and by the time the stream
+ * arrives (after the permission prompt) that gesture is over. The caller owns and closes it.
  */
-export function Spotlight({ stream }: { stream: MediaStream | null }) {
+export function Spotlight({ stream, audio = null }: { stream: MediaStream | null; audio?: AudioContext | null }) {
   const el = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -21,12 +25,13 @@ export function Spotlight({ stream }: { stream: MediaStream | null }) {
     if (!stream || reduce || stream.getAudioTracks().length === 0) return still();
 
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return still();
+    if (!audio && !Ctx) return still();
+    const owned = !audio; // made here, so closed here
     let ctx: AudioContext;
     let source: MediaStreamAudioSourceNode;
     let analyser: AnalyserNode;
     try {
-      ctx = new Ctx();
+      ctx = audio ?? new Ctx!();
       source = ctx.createMediaStreamSource(stream);
       analyser = ctx.createAnalyser();
       analyser.fftSize = 1024;
@@ -60,9 +65,9 @@ export function Spotlight({ stream }: { stream: MediaStream | null }) {
       try {
         source.disconnect();
       } catch {}
-      ctx.close().catch(() => {});
+      if (owned) ctx.close().catch(() => {});
     };
-  }, [stream]);
+  }, [stream, audio]);
 
   return (
     <div

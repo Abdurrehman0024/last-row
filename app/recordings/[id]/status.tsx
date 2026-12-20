@@ -78,7 +78,7 @@ export function RecordingStatus({ id }: { id: string }) {
       const res = await fetch(`/api/recordings/${id}/process`, { method: "POST" });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (body.error === "no_audio")
-        setNotice("Your recording didn't finish uploading. Open the record page on the phone you used to upload it again.");
+        setNotice("Your recording didn't finish uploading. Open Home on the phone you used to upload it again.");
     } catch {
       // Lost connection while waiting: the server keeps going; polling picks up the result.
     } finally {
@@ -255,7 +255,7 @@ function View({ row, notice, busy, onRetry }: { row: Row | null | undefined; not
             {rest && <p className="text-[17px] leading-normal text-muted">{rest}</p>}
           </div>
           <div className="flex flex-col items-center gap-2">
-            <RecordLink href="/record" size="md" label="Record again" caption="Record again" />
+            <RecordLink href="/home" size="md" label="Record again" caption="Record again" />
             <Button variant="ghost" size="sm" asChild>
               <Link href="/home">Back to today</Link>
             </Button>

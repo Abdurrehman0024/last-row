@@ -1,0 +1,350 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { UserRound } from "lucide-react";
+import { startRecording } from "@/lib/recorder";
+import { createClient } from "@/lib/supabase/client";
+import { BUCKET, DAILY_LIMIT_MESSAGE, MAX_SECONDS, MIN_SECONDS, contentTypeFor, extensionFor } from "@/lib/recordings/rules";
+import { deletePending, listPending, rekeyPending, savePending, type Pending } from "@/lib/recordings/pending";
+import { afterStop, buttonFor, fmt, isLive, micMessage, type Stage } from "@/lib/recordings/recorder-ui";
+import { Brand, Screen } from "@/components/screen";
+import { RecordButton } from "@/components/record-button";
+import { Spotlight } from "@/components/spotlight";
+import { Notice } from "@/components/notice";
+import { WeekDots } from "@/components/week-dots";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+async function postJson(url: string, body?: unknown) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  // A lost session gets redirected to the login page (HTML), so don't trust res.json() blindly.
+  const data = (await res.json().catch(() => ({ error: "not_logged_in" }))) as Record<string, string>;
+  return { status: res.redirected ? 401 : res.status, data };
+}
+
+/** Made inside the tap itself (before any await): iOS only lets an AudioContext run from a user gesture. */
+function audioForSpotlight(): AudioContext | null {
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return null; // the spotlight stays still
+  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return null;
+  try {
+    const ctx = new Ctx();
+    ctx.resume().catch(() => {});
+    return ctx;
+  } catch {
+    return null;
+  }
+}
+
+// The house transition: short, and instant with reduced motion (globals.css zeroes durations).
+const fade = "transition-opacity duration-300 ease-house";
+
+/**
+ * Home, with the recorder built in: one tap on the amber button asks for the microphone and
+ * camera and starts recording right there, like a phone's voice recorder. The topic never
+ * moves; the button turns into the stop button in place; the timer and the camera tile appear
+ * in space that is already laid out; the rest of Home fades back and goes inert.
+ * `children` is the rest of Home (the one fix, the nav, sign out), rendered on the server.
+ */
+export function HomeRecorder({
+  topic,
+  left,
+  practised,
+  children,
+}: {
+  topic: string;
+  left: number;
+  practised: number;
+  children: React.ReactNode;
+}) {
+  const router = useRouter();
+  const [stage, setStage] = useState<Stage>(left > 0 ? { name: "idle" } : { name: "limit", message: "" });
+  const [elapsed, setElapsed] = useState(0);
+  const [cameraOn, setCameraOn] = useState(true);
+  const [waiting, setWaiting] = useState<Pending[]>([]);
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [audio, setAudio] = useState<AudioContext | null>(null);
+  const [announce, setAnnounce] = useState("");
+  const preview = useRef<HTMLVideoElement>(null);
+  const stopRef = useRef<(() => Promise<Blob>) | null>(null);
+  const audioRef = useRef<AudioContext | null>(null);
+  const startedAt = useRef(0);
+
+  useEffect(() => {
+    listPending().then(setWaiting);
+  }, []);
+
+  const closeAudio = useCallback(() => {
+    audioRef.current?.close().catch(() => {});
+    audioRef.current = null;
+    setAudio(null);
+  }, []);
+
+  // Upload a take: create the row (or renew the URL), upload straight to storage, then go to its page.
+  const send = useCallback(
+    async (take: Pending) => {
+      setStage({ name: "saving" });
+      let id = take.recordingId;
+      let path: string;
+      let token: string;
+      if (!id) {
+        const created = await postJson("/api/recordings", { mimeType: take.mimeType }).catch(() => null);
+        if (!created) return setStage({ name: "upload_failed", take, message: "No connection. Your recording is safe on this phone." });
+        if (created.status === 429) return setStage({ name: "limit", message: created.data.message });
+        if (created.status === 403 && created.data.error === "no_consent") return router.push("/welcome");
+        if (created.status === 401) return setStage({ name: "upload_failed", take, message: "Please log in again, then come back here. Your recording is safe on this phone." });
+        if (created.status !== 201) return setStage({ name: "upload_failed", take, message: created.data.message ?? "Upload failed. Your recording is safe on this phone." });
+        id = created.data.id;
+        path = created.data.path;
+        token = created.data.token;
+        take = await rekeyPending(take, id);
+      } else {
+        const renewed = await postJson(`/api/recordings/${id}/upload-url`).catch(() => null);
+        if (!renewed) return setStage({ name: "upload_failed", take, message: "No connection. Your recording is safe on this phone." });
+        if (renewed.status === 409) {
+          // Already uploaded earlier (the confirmation just got lost).
+          await deletePending(take.key);
+          return router.push(`/recordings/${id}`);
+        }
+        if (renewed.status !== 200) return setStage({ name: "upload_failed", take, message: "Upload failed. Your recording is safe on this phone." });
+        path = renewed.data.path;
+        token = renewed.data.token;
+      }
+
+      const ext = extensionFor(take.mimeType) ?? "webm";
+      const up = await createClient()
+        .storage.from(BUCKET)
+        .uploadToSignedUrl(path, token, take.blob, { contentType: contentTypeFor(ext) })
+        .catch((e: unknown) => ({ error: e }));
+      if (up.error) return setStage({ name: "upload_failed", take, message: "Upload failed. Your recording is safe on this phone." });
+
+      await deletePending(take.key);
+      router.push(`/recordings/${id}`); // that page starts the processing
+    },
+    [router],
+  );
+
+  const stop = useCallback(
+    async (why: "button" | "time" | "hidden" | "mic_lost") => {
+      const stopFn = stopRef.current;
+      if (!stopFn) return;
+      stopRef.current = null; // one stop only, whatever triggered it
+      setStage({ name: "saving" });
+      setAnnounce("Recording stopped");
+      const blob = await stopFn();
+      const seconds = (Date.now() - startedAt.current) / 1000;
+      if (preview.current) preview.current.srcObject = null;
+      setStream(null);
+      closeAudio();
+      const next = afterStop(why, seconds, blob.size, MIN_SECONDS);
+      if (next.next === "too_short") return setStage({ name: "too_short", why: next.why });
+      const take: Pending = {
+        key: `local-${Date.now()}`,
+        recordingId: null,
+        blob,
+        mimeType: blob.type,
+        seconds: Math.min(seconds, MAX_SECONDS),
+        savedAt: Date.now(),
+      };
+      await savePending(take); // on the device before anything touches the network
+      if (next.next === "interrupted") return setStage({ name: "interrupted", take, why: next.why });
+      await send(take);
+    },
+    [send, closeAudio],
+  );
+
+  // Stop at 3 minutes, and stop cleanly (keeping the take) if the page is hidden or the mic ends.
+  useEffect(() => {
+    if (stage.name !== "recording") return;
+    const tick = setInterval(() => {
+      const s = (Date.now() - startedAt.current) / 1000;
+      setElapsed(s);
+      if (s >= MAX_SECONDS) stop("time");
+    }, 250);
+    const onHidden = () => document.visibilityState === "hidden" && stop("hidden");
+    document.addEventListener("visibilitychange", onHidden);
+    const track = stream?.getAudioTracks()[0];
+    const onEnded = () => stop("mic_lost");
+    track?.addEventListener("ended", onEnded);
+    return () => {
+      clearInterval(tick);
+      document.removeEventListener("visibilitychange", onHidden);
+      track?.removeEventListener("ended", onEnded);
+    };
+  }, [stage.name, stop, stream]);
+
+  // Leaving Home mid-take (the browser's back button) stops the microphone and keeps the take on the phone.
+  const stopLatest = useRef(stop);
+  useEffect(() => {
+    stopLatest.current = stop;
+  }, [stop]);
+  useEffect(() => {
+    const latest = stopLatest;
+    return () => void latest.current("hidden");
+  }, []);
+
+  // The tap. Everything the browser only allows inside a user gesture happens before the first await.
+  async function start() {
+    const video = preview.current;
+    if (!video || stopRef.current) return;
+    const ctx = audioForSpotlight();
+    setStage({ name: "starting" });
+    try {
+      if (!navigator.mediaDevices || typeof MediaRecorder === "undefined") throw new Error("unsupported");
+      stopRef.current = await startRecording(video); // the permission prompt appears here, from this tap
+      const live = video.srcObject as MediaStream;
+      setCameraOn(live.getVideoTracks().length > 0);
+      audioRef.current = ctx;
+      setAudio(ctx);
+      setStream(live); // the spotlight listens to this same stream
+      startedAt.current = Date.now();
+      setElapsed(0);
+      setStage({ name: "recording" });
+      setAnnounce("Recording started");
+    } catch (e) {
+      ctx?.close().catch(() => {});
+      setStage({ name: "mic_error", message: micMessage(e) });
+    }
+  }
+
+  async function discard(take: Pending) {
+    await deletePending(take.key);
+    setWaiting((w) => w.filter((p) => p.key !== take.key));
+    setStage(left > 0 ? { name: "idle" } : { name: "limit", message: "" });
+  }
+
+  const live = isLive(stage);
+  const recording = stage.name === "recording";
+  const button = buttonFor(stage);
+  const showWaiting = (stage.name === "idle" || stage.name === "limit") && waiting.length > 0;
+  const hasNotice = showWaiting || ["too_short", "interrupted", "upload_failed", "mic_error"].includes(stage.name);
+
+  return (
+    <Screen tone={live ? "dim" : "default"} frameClassName="duration-300">
+      {/* The spotlight sits in its own clipped layer so it never adds scrolling. */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+        {recording && <Spotlight stream={stream} audio={audio} />}
+      </div>
+      <p role="status" aria-live="polite" className="sr-only">
+        {announce}
+      </p>
+
+      {/* Each corner holds both of its states stacked in one grid cell, so swapping them moves nothing. */}
+      <header className="relative flex items-center justify-between gap-4">
+        <div className="grid">
+          <div aria-hidden={live || undefined} className={cn("[grid-area:1/1]", fade, live && "opacity-0")}>
+            <Brand />
+          </div>
+          <p aria-hidden={!live || undefined} className={cn("eyebrow [grid-area:1/1] text-dim-subtle", fade, !live && "opacity-0")}>
+            Recording
+          </p>
+        </div>
+        <div className="grid justify-items-end">
+          <div inert={live} aria-hidden={live || undefined} className={cn("[grid-area:1/1]", fade, live && "opacity-0")}>
+            <WeekDots done={practised} />
+          </div>
+          <p
+            role="timer"
+            aria-hidden={!recording || undefined}
+            className={cn("[grid-area:1/1] text-[15px] leading-5 text-dim-muted tabular-nums", fade, !recording && "opacity-0")}
+          >
+            <span className="sr-only">Recorded </span>
+            <span className="font-semibold text-text">{fmt(elapsed)}</span> / {fmt(MAX_SECONDS)}
+          </p>
+        </div>
+      </header>
+
+      <section className="relative flex flex-col gap-2.5">
+        <p className="eyebrow text-subtle">Today&apos;s topic</p>
+        <h1 className="text-[30px] leading-[1.18] font-semibold">{topic}</h1>
+        <p className="text-[15px] text-muted">
+          Speak for 1 to 3 minutes. {left > 0 && <>Recordings left today: {left}.</>}
+        </p>
+      </section>
+
+      <div className="relative flex flex-1 flex-col items-center justify-center gap-4 py-2">
+        {hasNotice && (
+          <div className="flex w-full flex-col gap-3">
+            {stage.name === "too_short" && <Notice>{stage.why}</Notice>}
+            {stage.name === "mic_error" && <Notice>{stage.message}</Notice>}
+            {stage.name === "interrupted" && (
+              <>
+                <Notice>{stage.why}</Notice>
+                <Button onClick={() => send(stage.take)}>Upload what I recorded</Button>
+                <Button variant="outline" onClick={() => discard(stage.take)}>
+                  Delete it and record again
+                </Button>
+              </>
+            )}
+            {stage.name === "upload_failed" && (
+              <>
+                <Notice>{stage.message}</Notice>
+                <Button onClick={() => send(stage.take)}>Try the upload again</Button>
+              </>
+            )}
+            {showWaiting &&
+              waiting.map((take) => (
+                <div key={take.key} className="flex flex-col gap-3">
+                  <Notice live={false}>
+                    A recording from earlier ({fmt(take.seconds)}) hasn&apos;t uploaded yet. It&apos;s safe on this phone.
+                  </Notice>
+                  <Button onClick={() => send(take)}>Upload it now</Button>
+                  <Button variant="outline" onClick={() => discard(take)}>
+                    Delete it
+                  </Button>
+                </div>
+              ))}
+          </div>
+        )}
+
+        {/* One button from idle to saving: it morphs (dot to square) and keeps focus. */}
+        {button && (
+          <RecordButton
+            kind={button.kind}
+            label={button.label}
+            aria-disabled={button.busy || undefined}
+            onClick={button.busy ? undefined : button.kind === "stop" ? () => stop("button") : start}
+            caption={<span className={cn("text-[15px] leading-5 transition-colors duration-300 ease-house", live && "font-normal text-dim-muted")}>{button.caption}</span>}
+          />
+        )}
+
+        {stage.name === "limit" && (
+          <p role="status" className="max-w-[300px] text-center text-[15px] leading-relaxed text-muted">
+            {stage.message || DAILY_LIMIT_MESSAGE}
+          </p>
+        )}
+      </div>
+
+      {/* The rest of Home steps back while recording; the camera tile appears over the space it leaves. */}
+      <div className="relative flex flex-col gap-6">
+        <div inert={live} aria-hidden={live || undefined} className={cn("flex flex-col gap-6", fade, live && "opacity-0")}>
+          {children}
+        </div>
+        <div
+          aria-hidden={!recording || undefined}
+          className={cn("pointer-events-none absolute inset-x-0 top-0 flex items-center gap-3", fade, !recording && "opacity-0")}
+        >
+          <div className="flex h-[84px] w-16 shrink-0 items-center justify-center overflow-hidden rounded-control border border-line bg-surface">
+            <video
+              ref={preview}
+              autoPlay
+              muted
+              playsInline
+              aria-hidden="true"
+              className={cn("size-full -scale-x-100 object-cover", recording && cameraOn ? "block" : "hidden")}
+            />
+            {!(recording && cameraOn) && <UserRound className="size-[26px] text-control" aria-hidden="true" strokeWidth={1.6} />}
+          </div>
+          <p className="text-[13px] leading-[1.45] text-dim-muted">
+            {cameraOn ? "Camera is just for you. Only your voice is uploaded." : "Camera is off. That's fine, we only need your voice."}
+          </p>
+        </div>
+      </div>
+    </Screen>
+  );
+}
