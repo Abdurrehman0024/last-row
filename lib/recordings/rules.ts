@@ -2,7 +2,8 @@
 import topics from "../../content/topics.json";
 
 export const DAILY_LIMIT = 3;
-export const MAX_SECONDS = 180; // the recorder stops itself at 3 minutes
+export const GUIDE_SECONDS = 180; // the suggested length (1 to 3 minutes); a guide, not a limit
+export const MAX_SECONDS = 600; // silent safety ceiling so a forgotten recorder can't run forever
 export const MIN_SECONDS = 20; // the engine asks for a retake below this (needsRetake "too_short")
 export const STALE_MS = 3 * 60_000; // a "processing" claim older than this may be taken over
 export const DEFAULT_TIME_ZONE = "Asia/Karachi";

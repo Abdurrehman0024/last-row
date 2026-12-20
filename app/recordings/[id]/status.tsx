@@ -9,6 +9,7 @@ import { Screen, type Tone } from "@/components/screen";
 import { RecordLink } from "@/components/record-button";
 import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
+import { WAIT, WaitScreen, Waiting } from "@/components/waiting";
 import { PlayRecording } from "@/components/play-recording";
 import { DeleteRecordings } from "@/components/delete-recordings";
 import { fixKey, type Teachings } from "@/lib/assistant/teach";
@@ -165,13 +166,8 @@ function View({ row, notice, busy, onRetry, teach }: { row: Row | null | undefin
   );
   const h1 = "text-[30px] leading-[1.2] font-semibold outline-none";
 
-  if (row === undefined)
-    return (
-      <Screen>
-        {live}
-        <p className="eyebrow text-subtle">Your recording</p>
-      </Screen>
-    );
+  // Same screen as the page's loading fallback, so the handoff doesn't flicker.
+  if (row === undefined) return <WaitScreen {...WAIT.opening} />;
 
   if (row === null)
     return (
@@ -194,29 +190,21 @@ function View({ row, notice, busy, onRetry, teach }: { row: Row | null | undefin
     case "processing": {
       const stuck = row.status === "processing" && !busy && canClaim(row, new Date());
       return (
-        <Screen tone={tone} className="items-center justify-center gap-[22px] px-8 text-center">
+        <Screen tone={tone} className="px-8">
           {live}
-          <div className="flex gap-2.5" aria-hidden="true">
-            <span className="listening-dot size-3 rounded-full bg-text" />
-            <span className="listening-dot size-3 rounded-full bg-text" />
-            <span className="listening-dot size-3 rounded-full bg-text" />
-          </div>
-          <h1 ref={heading} tabIndex={-1} className={h1}>
-            Listening to your recording
-          </h1>
-          {notice ? (
-            <Notice>{notice}</Notice>
-          ) : (
-            <p className="max-w-[280px] text-base leading-normal text-muted">
-              Your feedback is on its way. It usually takes under a minute.
-            </p>
-          )}
-          <p className="mt-3 text-sm text-subtle">Your recording is saved.</p>
-          {stuck && (
-            <Button variant="outline" size="md" onClick={onRetry}>
-              Taking too long? Try again
-            </Button>
-          )}
+          <Waiting
+            headingRef={heading}
+            title={WAIT.listening.title}
+            body={notice ? undefined : WAIT.listening.body}
+            note={WAIT.listening.note}
+          >
+            {notice && <Notice>{notice}</Notice>}
+            {stuck && (
+              <Button variant="outline" size="md" onClick={onRetry}>
+                Taking too long? Try again
+              </Button>
+            )}
+          </Waiting>
         </Screen>
       );
     }
@@ -318,7 +306,7 @@ function View({ row, notice, busy, onRetry, teach }: { row: Row | null | undefin
             </p>
           </div>
           <div className="flex flex-col gap-2">
-            <Button onClick={onRetry} disabled={busy}>
+            <Button onClick={onRetry} loading={busy}>
               {busy ? "Trying again" : "Try again"}
             </Button>
             <Button variant="ghost" size="sm" asChild>

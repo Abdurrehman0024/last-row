@@ -37,7 +37,7 @@ export function buttonFor(stage: Stage): ButtonView | null {
     case "starting":
       return { kind: "record", label: "Start recording", caption: "Starting the microphone", busy: true };
     case "recording":
-      return { kind: "stop", label: "Stop recording", caption: "Stops by itself at 3 minutes", busy: false };
+      return { kind: "stop", label: "Stop recording", caption: "Tap to stop", busy: false };
     case "saving":
       return { kind: "stop", label: "Saving your recording", caption: "Saving your recording", busy: true };
     case "too_short":

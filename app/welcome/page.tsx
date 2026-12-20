@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Brand, Screen } from "@/components/screen";
+import { Dots } from "@/components/waiting";
 import { createClient } from "@/lib/supabase/server";
 import { ensureStudentRow } from "@/lib/supabase/admin";
 import { WelcomeForm } from "./welcome-form";
@@ -14,7 +15,14 @@ export default function WelcomePage() {
         <h1 className="text-[34px] leading-[1.12] font-semibold">Speak so the last row hears you.</h1>
         <p className="text-base leading-normal text-muted">One topic, one recording, one fix. Thirty days.</p>
       </header>
-      <Suspense fallback={<p className="text-muted">Loading</p>}>
+      <Suspense
+        fallback={
+          <p role="status" className="flex items-center gap-2.5 text-muted">
+            <Dots size="sm" />
+            Getting your setup ready
+          </p>
+        }
+      >
         <Setup />
       </Suspense>
     </Screen>

@@ -154,7 +154,7 @@ export function WelcomeForm({ job, days: initialDays }: { job: string; days: num
       {state.message && <Notice>{state.message}</Notice>}
 
       <div className="mt-auto pt-2">
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" loading={pending}>
           {pending ? "Saving" : "Start practising"}
         </Button>
       </div>

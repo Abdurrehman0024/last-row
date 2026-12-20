@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { UserRound } from "lucide-react";
 import { startRecording } from "@/lib/recorder";
 import { createClient } from "@/lib/supabase/client";
-import { BUCKET, DAILY_LIMIT_MESSAGE, MAX_SECONDS, MIN_SECONDS, contentTypeFor, extensionFor } from "@/lib/recordings/rules";
+import { BUCKET, DAILY_LIMIT_MESSAGE, GUIDE_SECONDS, MAX_SECONDS, MIN_SECONDS, contentTypeFor, extensionFor } from "@/lib/recordings/rules";
 import { deletePending, listPending, rekeyPending, savePending, type Pending } from "@/lib/recordings/pending";
 import { afterStop, buttonFor, fmt, isLive, micMessage, shownStage, stageOnReturn, type Stage } from "@/lib/recordings/recorder-ui";
 import { Brand, Screen } from "@/components/screen";
@@ -13,6 +13,7 @@ import { RecordButton } from "@/components/record-button";
 import { Spotlight } from "@/components/spotlight";
 import { Notice } from "@/components/notice";
 import { WeekDots } from "@/components/week-dots";
+import { Dots, WAIT, Waiting } from "@/components/waiting";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -225,7 +226,7 @@ export function HomeRecorder({
     [send, closeAudio],
   );
 
-  // Stop at 3 minutes, and stop cleanly (keeping the take) if the page is hidden or the mic ends.
+  // Stop only at the safety ceiling (well past the 3-minute guide), and stop cleanly (keeping the take) if the page is hidden or the mic ends.
   useEffect(() => {
     if (stage.name !== "recording") return;
     const tick = setInterval(() => {
@@ -311,18 +312,8 @@ export function HomeRecorder({
             Recording
           </p>
         </div>
-        <div className="grid justify-items-end">
-          <div inert={live} aria-hidden={live || undefined} className={cn("[grid-area:1/1]", fade, live && "opacity-0")}>
-            <WeekDots done={practised} />
-          </div>
-          <p
-            role="timer"
-            aria-hidden={!recording || undefined}
-            className={cn("[grid-area:1/1] text-[15px] leading-5 text-dim-muted tabular-nums", fade, !recording && "opacity-0")}
-          >
-            <span className="sr-only">Recorded </span>
-            <span className="font-semibold text-text">{fmt(elapsed)}</span> / {fmt(MAX_SECONDS)}
-          </p>
+        <div inert={live} aria-hidden={live || undefined} className={cn(fade, live && "opacity-0")}>
+          <WeekDots done={practised} />
         </div>
       </header>
 
@@ -376,8 +367,26 @@ export function HomeRecorder({
             label={button.label}
             aria-disabled={button.busy || undefined}
             onClick={button.busy ? undefined : button.kind === "stop" ? () => stop("button") : start}
-            caption={<span className={cn("text-[15px] leading-5 transition-colors duration-300 ease-house", live && "font-normal text-dim-muted")}>{button.caption}</span>}
+            caption={
+              <span className={cn("inline-flex items-center gap-2 text-[15px] leading-5 transition-colors duration-300 ease-house", live && "font-normal text-dim-muted")}>
+                {stage.name === "starting" && <Dots size="sm" />}
+                {button.caption}
+              </span>
+            }
           />
+        )}
+
+        {/* The timer sits right under the button. 3 minutes is a guide: past it, a gentle nudge, no stop. */}
+        {recording && (
+          <div className="flex flex-col items-center gap-1">
+            <p role="timer" className="text-[28px] leading-8 font-semibold text-text tabular-nums">
+              <span className="sr-only">Recorded </span>
+              {fmt(elapsed)}
+            </p>
+            <p className="text-[13px] leading-[1.45] text-dim-muted">
+              {elapsed < GUIDE_SECONDS ? "Aim for 1 to 3 minutes" : "That's 3 minutes. Wrap up when you're ready."}
+            </p>
+          </div>
         )}
 
         {stage.name === "limit" && (
@@ -412,6 +421,19 @@ export function HomeRecorder({
           </p>
         </div>
       </div>
+
+      {/* Saving: the same wait screen as "Listening to your recording", laid over Home so the
+          recorder underneath stays mounted. It hands off to /recordings/[id] without a jump. */}
+      {stage.name === "saving" && (
+        <div className="fixed inset-0 z-30 bg-bg">
+          <div className="screen-column px-8">
+            <p className="sr-only" role="status">
+              {WAIT.saving.status}
+            </p>
+            <Waiting as="h2" title={WAIT.saving.title} body={WAIT.saving.body} />
+          </div>
+        </div>
+      )}
     </Screen>
   );
 }

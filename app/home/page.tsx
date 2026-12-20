@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { Brand, Screen } from "@/components/screen";
+import { WAIT, WaitScreen } from "@/components/waiting";
 import { Button } from "@/components/ui/button";
 import { MainNav } from "@/components/main-nav";
 import { createClient } from "@/lib/supabase/server";
@@ -14,14 +14,7 @@ import { HomeRecorder } from "./recorder";
 export default function HomePage() {
   return (
     <Suspense
-      fallback={
-        <Screen>
-          <Brand />
-          <p className="sr-only" role="status">
-            Loading today
-          </p>
-        </Screen>
-      }
+      fallback={<WaitScreen {...WAIT.today} />}
     >
       <Today />
     </Suspense>
@@ -58,7 +51,7 @@ async function Today() {
         </p>
       )}
 
-<MainNav current="/home" />
+      <MainNav current="/home" />
 
       <form action={signOut} className="-mt-2 flex justify-center">
         <Button variant="ghost" size="sm" type="submit">

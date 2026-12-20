@@ -1,20 +1,12 @@
 import { Suspense } from "react";
-import { Screen } from "@/components/screen";
+import { WAIT, WaitScreen } from "@/components/waiting";
 import { loadCards } from "@/lib/assistant/cards";
 import { teachings } from "@/lib/assistant/teach";
 import { RecordingStatus } from "./status";
 
 export default function RecordingPage({ params }: PageProps<"/recordings/[id]">) {
   return (
-    <Suspense
-      fallback={
-        <Screen>
-          <p className="sr-only" role="status">
-            Loading your recording
-          </p>
-        </Screen>
-      }
-    >
+    <Suspense fallback={<WaitScreen {...WAIT.opening} />}>
       <Status params={params} />
     </Suspense>
   );

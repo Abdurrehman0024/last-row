@@ -2,6 +2,7 @@ import * as React from "react";
 import { Slot } from "radix-ui";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
+import { Dots } from "@/components/waiting";
 
 // shadcn/ui Button, restyled to Last Row's tokens. Amber is not a variant on purpose:
 // it belongs to the record button and "Your one fix" only (see RecordButton).
@@ -32,10 +33,32 @@ function Button({
   variant,
   size,
   asChild = false,
+  loading = false,
+  children,
   ...props
-}: React.ComponentProps<"button"> & VariantProps<typeof buttonVariants> & { asChild?: boolean }) {
+}: React.ComponentProps<"button"> & VariantProps<typeof buttonVariants> & { asChild?: boolean; loading?: boolean }) {
   const Comp = asChild ? Slot.Root : "button";
-  return <Comp data-slot="button" className={cn(buttonVariants({ variant, size, className }))} {...props} />;
+  // Busy: the house waiting dots before the label, not tappable, focus kept (aria-disabled, not disabled).
+  if (loading && !asChild)
+    return (
+      <Comp
+        data-slot="button"
+        aria-disabled
+        aria-busy
+        className={cn(buttonVariants({ variant, size, className }), "aria-disabled:opacity-80")}
+        {...props}
+        onClick={(e: React.MouseEvent<HTMLButtonElement>) => e.preventDefault()}
+        disabled={false}
+      >
+        <Dots size="md" />
+        {children}
+      </Comp>
+    );
+  return (
+    <Comp data-slot="button" className={cn(buttonVariants({ variant, size, className }))} {...props}>
+      {children}
+    </Comp>
+  );
 }
 
 export { Button, buttonVariants };

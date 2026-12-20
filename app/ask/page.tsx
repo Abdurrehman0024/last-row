@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { Screen } from "@/components/screen";
+import { WAIT, WaitScreen } from "@/components/waiting";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient, ensureStudentRow } from "@/lib/supabase/admin";
 import { conversation, supabaseChatStore } from "@/lib/chat/service";
@@ -10,13 +10,7 @@ import { Chat } from "./chat";
 export default function AskPage() {
   return (
     <Suspense
-      fallback={
-        <Screen>
-          <p className="sr-only" role="status">
-            Loading your questions
-          </p>
-        </Screen>
-      }
+      fallback={<WaitScreen {...WAIT.questions} />}
     >
       <Ask />
     </Suspense>

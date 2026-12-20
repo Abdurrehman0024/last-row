@@ -10,6 +10,7 @@ import { noDashes } from "@/lib/ui/plain-text";
 import { cn } from "@/lib/utils";
 import { Screen } from "@/components/screen";
 import { Notice } from "@/components/notice";
+import { Dots } from "@/components/waiting";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -237,11 +238,7 @@ export function Chat({ initial, initialLeft }: { initial: Message[]; initialLeft
               {pending}
             </p>
             <p className="flex items-center gap-2 self-start rounded-[16px_16px_16px_4px] border border-line bg-surface px-4 py-3.5 text-[15px] text-muted">
-              <span className="flex gap-1" aria-hidden="true">
-                <span className="listening-dot size-1.5 rounded-full bg-muted" />
-                <span className="listening-dot size-1.5 rounded-full bg-muted" />
-                <span className="listening-dot size-1.5 rounded-full bg-muted" />
-              </span>
+              <Dots size="sm" />
               Thinking
             </p>
           </div>

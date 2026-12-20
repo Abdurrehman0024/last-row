@@ -79,7 +79,7 @@ export function LoginForm() {
         </Notice>
       )}
       <div className="mt-auto pt-6">
-        <Button type="submit" disabled={state === "sending"}>
+        <Button type="submit" loading={state === "sending"}>
           {state === "sending" ? "Sending the link" : "Send me a login link"}
         </Button>
       </div>
