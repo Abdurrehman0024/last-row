@@ -53,6 +53,13 @@ create policy "own recordings" on recordings for select to authenticated
 create policy "own chat" on chat_messages for select to authenticated
   using (student_id = (select auth.uid()));
 
+-- Explicit grants, so this works even on projects that don't expose new tables automatically.
+-- Row-level security above still limits each student to their own rows; anon gets nothing.
+grant usage on schema public to authenticated, service_role;
+grant select on students, recordings, chat_messages to authenticated;
+grant all on students, recordings, chat_messages to service_role;
+revoke all on students, recordings, chat_messages from anon;
+
 -- Students may change their settings, never their progress.
 revoke insert, update, delete on students, recordings, chat_messages from anon, authenticated;
 grant update (job, practice_days, time_zone, reminders_on, consented_at) on students to authenticated;
