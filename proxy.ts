@@ -5,6 +5,7 @@ import { NextResponse, type NextRequest } from "next/server";
 // Refreshes the Supabase session cookie on every page request and sends
 // signed-out visitors to /login. Pages and actions still check the user themselves.
 const PUBLIC_PATHS = ["/login", "/auth"];
+const CONSENT_GATED = ["/home", "/record", "/welcome"];
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -46,6 +47,19 @@ export async function proxy(request: NextRequest) {
 
   if (!signedIn && !isPublic) return redirectTo("/login");
   if (signedIn && path === "/login") return redirectTo("/home");
+
+  // Step 13: consent first. A new student goes to /welcome; a consented one never sees it again.
+  // The pages check this too, and POST /api/recordings refuses without consent.
+  if (signedIn && CONSENT_GATED.includes(path)) {
+    const { data: student } = await supabase
+      .from("students")
+      .select("consented_at")
+      .eq("id", data!.claims.sub)
+      .maybeSingle();
+    const consented = Boolean(student?.consented_at);
+    if (!consented && path !== "/welcome") return redirectTo("/welcome");
+    if (consented && path === "/welcome") return redirectTo("/home");
+  }
   return response;
 }
 

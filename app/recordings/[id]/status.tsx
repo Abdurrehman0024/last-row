@@ -3,19 +3,59 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
-import { canClaim, retakeMessage, type RecordingStatus as Status } from "@/lib/recordings/rules";
+import { PRACTICE_SECONDS, canClaim, retakeMessage, type RecordingStatus as Status } from "@/lib/recordings/rules";
+import { noDashes, quoteParts } from "@/lib/ui/plain-text";
+import { Screen, type Tone } from "@/components/screen";
+import { RecordLink } from "@/components/record-button";
+import { Notice } from "@/components/notice";
+import { Button } from "@/components/ui/button";
 
 type Row = {
   id: string;
   status: Status;
   topic: string;
   feedback: { win: string; gap: string; fix: string } | null;
+  seconds: number | string | null;
   error: string | null;
   processing_started_at: string | null;
 };
 
 // Only what the student sees. Scores (checks) are never shown.
-const COLUMNS = "id, status, topic, feedback, error, processing_started_at";
+const COLUMNS = "id, status, topic, feedback, seconds, error, processing_started_at";
+
+const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+/** "That recording was too short. Talk for ..." → heading + the rest, both the plain retake words. */
+function splitFirstSentence(text: string): [string, string] {
+  const m = text.match(/^([\s\S]+?[.!?])\s+([\s\S]*)$/);
+  return m ? [m[1], m[2]] : [text, ""];
+}
+
+/** The model's words, without long dashes, with the student's own quoted words set apart. */
+function Said({ text }: { text: string }) {
+  return (
+    <>
+      {quoteParts(noDashes(text)).map((p, i) =>
+        p.quoted ? (
+          <q key={i} className="font-semibold">
+            {p.text}
+          </q>
+        ) : (
+          <span key={i}>{p.text}</span>
+        ),
+      )}
+    </>
+  );
+}
+
+// Announced once per status change (the heading also gets focus when there is something to do).
+const ANNOUNCE: Record<Status, string> = {
+  created: "Listening to your recording.",
+  processing: "Listening to your recording.",
+  done: "Your feedback is ready.",
+  needs_retake: "This recording needs a retake.",
+  failed: "Something went wrong on our side. Your recording is safe.",
+};
 
 export function RecordingStatus({ id }: { id: string }) {
   const [row, setRow] = useState<Row | null | undefined>(undefined);
@@ -65,60 +105,186 @@ export function RecordingStatus({ id }: { id: string }) {
     return () => clearInterval(t);
   }, [row?.status, load]);
 
-  if (row === undefined) return <p>Loading…</p>;
-  if (row === null) return <p>We couldn&apos;t find that recording.</p>;
+  return <View row={row} notice={notice} busy={busy} onRetry={process} />;
+}
 
-  const topic = <p>Topic: {row.topic}</p>;
+function View({ row, notice, busy, onRetry }: { row: Row | null | undefined; notice: string | null; busy: boolean; onRetry: () => void }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shown = useRef<Status | null>(null);
+  const status = row?.status ?? null;
+
+  // When the status changes while the student waits, move focus to the new heading so a screen
+  // reader lands on the result. Not on first load: the page's own heading order is enough then.
+  useEffect(() => {
+    if (!status) return;
+    if (shown.current && shown.current !== status && status !== "processing") heading.current?.focus();
+    shown.current = status;
+  }, [status]);
+
+  const tone: Tone = status === "done" ? "lit" : "default";
+  const live = (
+    <p className="sr-only" role="status">
+      {row ? ANNOUNCE[row.status] : ""}
+    </p>
+  );
+  const h1 = "text-[30px] leading-[1.2] font-semibold outline-none";
+
+  if (row === undefined)
+    return (
+      <Screen>
+        {live}
+        <p className="eyebrow text-subtle">Your recording</p>
+      </Screen>
+    );
+
+  if (row === null)
+    return (
+      <Screen>
+        {live}
+        <p className="eyebrow text-subtle">Your recording</p>
+        <h1 ref={heading} tabIndex={-1} className={h1}>
+          We couldn&apos;t find that recording.
+        </h1>
+        <div className="mt-auto">
+          <Button asChild>
+            <Link href="/home">Back to today</Link>
+          </Button>
+        </div>
+      </Screen>
+    );
+
   switch (row.status) {
     case "created":
     case "processing": {
       const stuck = row.status === "processing" && !busy && canClaim(row, new Date());
       return (
-        <section>
-          {topic}
-          {notice ? <p role="alert">{notice}</p> : <p aria-live="polite">Listening to your recording…</p>}
-          {stuck && (
-            <button type="button" onClick={process}>
-              Taking too long? Try again
-            </button>
+        <Screen tone={tone} className="items-center justify-center gap-[22px] px-8 text-center">
+          {live}
+          <div className="flex gap-2.5" aria-hidden="true">
+            <span className="listening-dot size-3 rounded-full bg-text" />
+            <span className="listening-dot size-3 rounded-full bg-text" />
+            <span className="listening-dot size-3 rounded-full bg-text" />
+          </div>
+          <h1 ref={heading} tabIndex={-1} className={h1}>
+            Listening to your recording
+          </h1>
+          {notice ? (
+            <Notice>{notice}</Notice>
+          ) : (
+            <p className="max-w-[280px] text-base leading-normal text-muted">
+              Your feedback is on its way. It usually takes under a minute.
+            </p>
           )}
-        </section>
+          <p className="mt-3 text-sm text-subtle">Your recording is saved.</p>
+          {stuck && (
+            <Button variant="outline" size="md" onClick={onRetry}>
+              Taking too long? Try again
+            </Button>
+          )}
+        </Screen>
       );
     }
-    case "done":
+    case "done": {
+      const f = row.feedback;
+      const secs = Number(row.seconds ?? 0);
       return (
-        <section>
-          {topic}
-          <h2>Your fix</h2>
-          <p style={{ fontSize: "1.25em", fontWeight: 600 }}>{row.feedback?.fix}</p>
-          <h3>What worked</h3>
-          <p>{row.feedback?.win}</p>
-          <h3>What to work on</h3>
-          <p>{row.feedback?.gap}</p>
-          <p>
-            <Link href="/record">Record again</Link>
-          </p>
-        </section>
+        <Screen tone={tone} className="gap-[22px]">
+          {live}
+          <header className="flex flex-col gap-1.5">
+            <h1 ref={heading} tabIndex={-1} className="eyebrow text-lit-muted outline-none">
+              Your feedback
+            </h1>
+            <p className="text-sm text-lit-muted">
+              {row.topic}
+              {secs > 0 && <span className="tabular-nums"> · {fmt(secs)}</span>}
+            </p>
+          </header>
+          {f ? (
+            <>
+              <section aria-labelledby="win" className="flex flex-col gap-1.5">
+                <h2 id="win" className="eyebrow font-semibold tracking-[0.1em] text-lit-muted">
+                  What worked
+                </h2>
+                <p className="text-[17px] leading-normal">
+                  <Said text={f.win} />
+                </p>
+              </section>
+              <section aria-labelledby="gap" className="flex flex-col gap-1.5">
+                <h2 id="gap" className="eyebrow font-semibold tracking-[0.1em] text-lit-muted">
+                  What held it back
+                </h2>
+                <p className="text-[17px] leading-normal">
+                  <Said text={f.gap} />
+                </p>
+              </section>
+              <section aria-labelledby="fix" className="flex flex-col gap-2.5 rounded-[20px] bg-amber px-5 pt-[22px] pb-6 text-on-amber">
+                <h2 id="fix" className="eyebrow font-bold">
+                  Your one fix
+                </h2>
+                <p className="text-2xl leading-[1.3] font-semibold tracking-[-0.02em]">
+                  <Said text={f.fix} />
+                </p>
+              </section>
+            </>
+          ) : (
+            <p className="text-[17px] leading-normal">Your feedback is saved, but we couldn&apos;t show it. Reload to try again.</p>
+          )}
+          {secs > 0 && secs < PRACTICE_SECONDS && (
+            <p className="text-sm leading-relaxed text-lit-muted">
+              Talks of {PRACTICE_SECONDS} seconds or more count toward your week. This one was {fmt(secs)}.
+            </p>
+          )}
+          <div className="mt-auto pt-2">
+            <Button variant="lit" asChild>
+              <Link href="/home">Back to today</Link>
+            </Button>
+          </div>
+        </Screen>
       );
-    case "needs_retake":
+    }
+    case "needs_retake": {
+      const [first, rest] = splitFirstSentence(retakeMessage(row.error));
       return (
-        <section>
-          {topic}
-          <p role="alert">{retakeMessage(row.error)}</p>
-          <p>
-            <Link href="/record">Record again</Link>
-          </p>
-        </section>
+        <Screen tone={tone} className="gap-5 px-7">
+          {live}
+          <p className="eyebrow text-subtle">Your recording</p>
+          <div className="flex flex-1 flex-col justify-center gap-4">
+            <h1 ref={heading} tabIndex={-1} className={h1}>
+              {first}
+            </h1>
+            {rest && <p className="text-[17px] leading-normal text-muted">{rest}</p>}
+          </div>
+          <div className="flex flex-col items-center gap-2">
+            <RecordLink href="/record" size="md" label="Record again" caption="Record again" />
+            <Button variant="ghost" size="sm" asChild>
+              <Link href="/home">Back to today</Link>
+            </Button>
+          </div>
+        </Screen>
       );
+    }
     case "failed":
       return (
-        <section>
-          {topic}
-          <p role="alert">That&apos;s on us, your recording is safe.</p>
-          <button type="button" onClick={process} disabled={busy}>
-            Try again
-          </button>
-        </section>
+        <Screen tone={tone} className="gap-5 px-7">
+          {live}
+          <p className="eyebrow text-subtle">Your recording</p>
+          <div className="flex flex-1 flex-col justify-center gap-4">
+            <h1 ref={heading} tabIndex={-1} className={h1}>
+              That&apos;s on us. Your recording is safe.
+            </h1>
+            <p className="text-[17px] leading-normal text-muted">
+              Something went wrong while we listened. Nothing is lost, so you don&apos;t need to record it again.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2">
+            <Button onClick={onRetry} disabled={busy}>
+              {busy ? "Trying again" : "Try again"}
+            </Button>
+            <Button variant="ghost" size="sm" asChild>
+              <Link href="/home">Back to today</Link>
+            </Button>
+          </div>
+        </Screen>
       );
   }
 }

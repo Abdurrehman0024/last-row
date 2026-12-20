@@ -11,17 +11,25 @@ import {
   BUCKET,
   DAILY_LIMIT,
   DAILY_LIMIT_MESSAGE,
+  NO_CONSENT_MESSAGE,
   audioPath,
   extensionFor,
+  pickTopic,
+  practiceDaysThisWeek,
   safeTimeZone,
   startOfLocalDay,
-  topicFor,
+  startOfLocalWeek,
   type RecordingStatus,
 } from "./rules";
 
 export type Reply = { status: number; body: Record<string, unknown> };
 
-type StudentRow = { time_zone: string | null; current_fix: Check | null; times_landed: number };
+type StudentRow = {
+  time_zone: string | null;
+  current_fix: Check | null;
+  times_landed: number;
+  consented_at: string | null;
+};
 type RecordingRow = {
   id: string;
   student_id: string;
@@ -33,7 +41,7 @@ type RecordingRow = {
 async function getStudent(db: SupabaseClient, studentId: string): Promise<StudentRow | null> {
   const { data, error } = await db
     .from("students")
-    .select("time_zone, current_fix, times_landed")
+    .select("time_zone, current_fix, times_landed, consented_at")
     .eq("id", studentId)
     .maybeSingle();
   if (error) throw new Error(`student lookup failed: ${error.message}`);
@@ -50,12 +58,24 @@ async function countToday(db: SupabaseClient, studentId: string, timeZone: strin
   return count ?? 0;
 }
 
-/** How many recordings the student has left today, and today's topic. For the record page. */
+/** Topics of the student's recordings that got feedback, for the topic rotation. */
+async function seenTopics(db: SupabaseClient, studentId: string): Promise<string[]> {
+  const { data, error } = await db.from("recordings").select("topic").eq("student_id", studentId).eq("status", "done");
+  if (error) throw new Error(`topic lookup failed: ${error.message}`);
+  return (data ?? []).map((r) => r.topic as string);
+}
+
+/** The student's next topic: none repeats until they have seen them all (Step 13). */
+export async function nextTopic(db: SupabaseClient, studentId: string): Promise<string> {
+  return pickTopic(await seenTopics(db, studentId));
+}
+
+/** How many recordings the student has left today, and their topic. For the record and home pages. */
 export async function today(db: SupabaseClient, studentId: string, now = new Date()) {
   const student = await getStudent(db, studentId);
   const tz = safeTimeZone(student?.time_zone);
-  const used = await countToday(db, studentId, tz, now);
-  return { topic: topicFor(now, tz), used, left: Math.max(0, DAILY_LIMIT - used) };
+  const [used, topic] = await Promise.all([countToday(db, studentId, tz, now), nextTopic(db, studentId)]);
+  return { topic, used, left: Math.max(0, DAILY_LIMIT - used), consented: Boolean(student?.consented_at) };
 }
 
 /** Step 10.1: check the daily limit, create the row, hand back a signed upload URL. */
@@ -70,6 +90,8 @@ export async function createRecording(
 
   const student = await getStudent(db, studentId);
   if (!student) return { status: 403, body: { error: "no_student" } };
+  // Step 13: nobody records before agreeing to store recordings, whatever the page showed.
+  if (!student.consented_at) return { status: 403, body: { error: "no_consent", message: NO_CONSENT_MESSAGE } };
   const tz = safeTimeZone(student.time_zone);
   if ((await countToday(db, studentId, tz, now)) >= DAILY_LIMIT) {
     return { status: 429, body: { error: "daily_limit", message: DAILY_LIMIT_MESSAGE } };
@@ -77,7 +99,7 @@ export async function createRecording(
 
   const id = randomUUID();
   const path = audioPath(studentId, id, ext);
-  const topic = topicFor(now, tz);
+  const topic = await nextTopic(db, studentId);
   const insert = await db.from("recordings").insert({ id, student_id: studentId, topic, audio_path: path, status: "created" });
   if (insert.error) throw new Error(`insert failed: ${insert.error.message}`);
 
@@ -224,4 +246,28 @@ export async function processRecording(deps: ProcessDeps, studentId: string, id:
     await updateIfOurs({ status: "failed", error: code });
     return { status: 500, body: { status: "failed", error: code } };
   }
+}
+
+/** Everything Home needs in one go (Step 13). */
+export async function homeSummary(db: SupabaseClient, studentId: string, now = new Date()) {
+  const student = await getStudent(db, studentId);
+  const tz = safeTimeZone(student?.time_zone);
+  const [used, seen, week] = await Promise.all([
+    countToday(db, studentId, tz, now),
+    seenTopics(db, studentId),
+    db
+      .from("recordings")
+      .select("status, seconds, created_at")
+      .eq("student_id", studentId)
+      .gte("created_at", startOfLocalWeek(now, tz).toISOString()),
+  ]);
+  if (week.error) throw new Error(`week lookup failed: ${week.error.message}`);
+  return {
+    consented: Boolean(student?.consented_at),
+    topic: pickTopic(seen),
+    left: Math.max(0, DAILY_LIMIT - used),
+    currentFix: student?.current_fix ?? null,
+    hasFeedback: seen.length > 0,
+    practised: practiceDaysThisWeek(week.data ?? [], now, tz),
+  };
 }

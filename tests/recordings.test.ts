@@ -1,5 +1,4 @@
 import { describe, expect, test } from "vitest";
-import topics from "../content/topics.json";
 import {
   audioPath,
   canClaim,
@@ -8,7 +7,6 @@ import {
   retakeMessage,
   safeTimeZone,
   startOfLocalDay,
-  topicFor,
 } from "../lib/recordings/rules";
 
 describe("mime type → file extension", () => {
@@ -95,19 +93,5 @@ describe("daily limit day boundary in the student's time zone", () => {
     expect(safeTimeZone(null)).toBe("Asia/Karachi");
     expect(safeTimeZone("Not/AZone")).toBe("Asia/Karachi");
     expect(safeTimeZone("Europe/London")).toBe("Europe/London");
-  });
-});
-
-describe("today's topic", () => {
-  test("comes from the lecture-approved list and is the same all local day", () => {
-    const morning = topicFor(new Date("2026-12-20T00:30:00+05:00"), "Asia/Karachi");
-    const night = topicFor(new Date("2026-12-20T23:30:00+05:00"), "Asia/Karachi");
-    expect(topics.approvedInLecture).toContain(morning);
-    expect(night).toBe(morning);
-  });
-  test("rotates day to day", () => {
-    const a = topicFor(new Date("2026-12-20T12:00:00+05:00"), "Asia/Karachi");
-    const b = topicFor(new Date("2026-12-21T12:00:00+05:00"), "Asia/Karachi");
-    expect(b).not.toBe(a);
   });
 });

@@ -1,18 +1,20 @@
 import { Suspense } from "react";
-import Link from "next/link";
+import { Screen } from "@/components/screen";
 import { RecordingStatus } from "./status";
 
 export default function RecordingPage({ params }: PageProps<"/recordings/[id]">) {
   return (
-    <main>
-      <h1>Your recording</h1>
-      <p>
-        <Link href="/home">Back home</Link>
-      </p>
-      <Suspense fallback={<p>Loading…</p>}>
-        <Status params={params} />
-      </Suspense>
-    </main>
+    <Suspense
+      fallback={
+        <Screen>
+          <p className="sr-only" role="status">
+            Loading your recording
+          </p>
+        </Screen>
+      }
+    >
+      <Status params={params} />
+    </Suspense>
   );
 }
 

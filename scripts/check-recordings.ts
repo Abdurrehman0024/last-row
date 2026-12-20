@@ -1,4 +1,4 @@
-// Steps 10–11 live checks: record → upload → process, against the real Supabase project,
+// Steps 10–13 live checks: record → upload → process, against the real Supabase project,
 // ElevenLabs and OpenAI. Run: npx tsx --env-file=.env.local scripts/check-recordings.ts
 //   --base=http://localhost:3000   use an already running dev server instead of starting one
 //
@@ -14,7 +14,8 @@ import { createServerClient } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Transcript } from "../lib/engine/types";
 import { BUCKET, DAILY_LIMIT } from "../lib/recordings/rules";
-import { createRecording, processRecording } from "../lib/recordings/service";
+import { createRecording, homeSummary, processRecording } from "../lib/recordings/service";
+import { homeFixLine } from "../lib/home";
 import { ensureStudent, type StudentsDb } from "../lib/students";
 
 const URL_ = need("NEXT_PUBLIC_SUPABASE_URL");
@@ -47,7 +48,7 @@ const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 type TestUser = { id: string; cookie: string; client: SupabaseClient };
 const created: string[] = [];
 
-async function makeUser(label: string): Promise<TestUser> {
+async function makeUser(label: string, consented = true): Promise<TestUser> {
   const email = `lastrow-test-${label}+${randomBytes(4).toString("hex")}@example.com`;
   const password = randomBytes(24).toString("base64url");
   const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
@@ -75,6 +76,8 @@ async function makeUser(label: string): Promise<TestUser> {
   const s2 = await client.auth.signInWithPassword({ email, password });
   if (s2.error) throw new Error(`sign in (browser client) ${label}: ${s2.error.message}`);
   await ensureStudent(admin as unknown as StudentsDb, data.user.id);
+  // Step 13: recording needs consent. Most test students have agreed (as on the Welcome page).
+  if (consented) await admin.from("students").update({ consented_at: new Date().toISOString() }).eq("id", data.user.id);
   return { id: data.user.id, cookie, client };
 }
 
@@ -270,6 +273,58 @@ async function checkNoAudioAndLimit() {
   }
 }
 
+async function checkConsent() {
+  const name = "8. no recording before consent: server refuses, pages send the student to /welcome";
+  const u = await makeUser("noconsent", false);
+  const post = await http(u, "/api/recordings", { mimeType: "audio/mp4" });
+  const { count } = await admin.from("recordings").select("id", { count: "exact", head: true }).eq("student_id", u.id);
+  const page = async (user: TestUser, path: string) => {
+    const res = await fetch(`${BASE}${path}`, { redirect: "manual", headers: { cookie: user.cookie } });
+    return `${res.status} ${res.headers.get("location")?.replace(BASE, "") ?? ""}`.trim();
+  };
+  const home = await page(u, "/home");
+  const record = await page(u, "/record");
+  const welcome = await page(u, "/welcome");
+  // The student ticks the box (the Welcome action writes the same columns as the student).
+  const save = await u.client
+    .from("students")
+    .update({ job: "tester", practice_days: [1, 3, 5], time_zone: "Europe/London", consented_at: new Date().toISOString() })
+    .eq("id", u.id)
+    .select("id");
+  const homeAfter = await page(u, "/home");
+  const welcomeAfter = await page(u, "/welcome");
+  const postAfter = await http(u, "/api/recordings", { mimeType: "audio/mp4" });
+  info(`before consent: POST /api/recordings → ${post.status} ${post.data.error}; rows=${count}; /home → ${home}; /record → ${record}; /welcome → ${welcome}`);
+  info(`student saves Welcome as themselves → ${save.error ? `error ${save.error.message}` : "ok"}; /home → ${homeAfter}; /welcome → ${welcomeAfter}; POST → ${postAfter.status}`);
+  report(
+    name,
+    post.status === 403 && post.data.error === "no_consent" && count === 0 && home === "307 /welcome" && record === "307 /welcome"
+      && welcome.startsWith("200") && !save.error && homeAfter.startsWith("200") && welcomeAfter === "307 /home" && postAfter.status === 201,
+    `POST before consent → ${post.status}, rows=${count}, after consent → ${postAfter.status}`,
+  );
+}
+
+async function checkFixOnHome() {
+  const name = "9. Home's one fix: stays after landing once, changes after landing twice (sample 4, all landed)";
+  const u = await makeUser("fixhome");
+  const line = async () => homeFixLine((await progress(u.id)).current_fix as never, (await homeSummary(admin, u.id)).hasFeedback);
+  // Start one landing in: pauses landed once already.
+  await admin.from("students").update({ current_fix: "pauses", times_landed: 1 }).eq("id", u.id);
+  const id = await createAndUpload(u, sampleAudio(4), false);
+  const res = await processRecording({ db: admin, transcribe: async () => cachedTranscript(4) }, u.id, id);
+  const r = await row(id);
+  const p = await progress(u.id);
+  const after = await line();
+  const pausesLanded = (r.checks as Record<string, string> | null)?.pauses === "landed";
+  const summary = await homeSummary(admin, u.id);
+  info(`pauses/1 → process sample 4 → ${res.status}; checks=${JSON.stringify(r.checks)}; student → ${p.current_fix ?? "none"}/${p.times_landed}`);
+  info(`Home now shows: "${after}"; topic moved on to "${summary.topic}"; sample 4 is ${Number(r.seconds).toFixed(0)} s, practice days this week=${summary.practised}`);
+  const moved = pausesLanded ? p.current_fix !== "pauses" && p.times_landed === 0 : p.current_fix === "pauses" && p.times_landed === 1;
+  const lineOk = after === homeFixLine((p.current_fix as never) ?? null, true) && (pausesLanded ? !/brief pause before moving/.test(after ?? "") : true);
+  report(name, res.status === 200 && moved && lineOk && summary.practised === (Number(r.seconds) >= 45 ? 1 : 0),
+    pausesLanded ? `landed a 2nd time → fix moved to ${p.current_fix ?? "none (harder goal)"}` : "pauses not landed this time → fix stayed (the model judged differently)");
+}
+
 // ---------- dev server ----------
 let dev: ChildProcess | null = null;
 async function startDev() {
@@ -334,6 +389,8 @@ async function main() {
   await checkFailedThenRetry();
   await checkOtherStudentAndStale();
   await checkNoAudioAndLimit();
+  await checkConsent();
+  await checkFixOnHome();
 
   const longest = timings.sort((a, b) => b.audio - a.audio)[0];
   if (longest) {

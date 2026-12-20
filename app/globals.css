@@ -1,26 +1,138 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+  Last Row design tokens. Dark only: the app is a theatre.
+  Components use these names (bg-bg, text-muted, border-line ...), never raw hex.
+  Every text pair is checked for 4.5:1 or more in tests/contrast.test.ts, which reads this file.
+*/
+@theme {
+  --color-*: initial;
+
+  /* The room */
+  --color-bg: #0f0d0b;
+  --color-bg-dim: #070605; /* while recording, the house lights go down */
+  --color-surface: #1a1714;
+  --color-surface-2: #26211c;
+  --color-line: #3a332b; /* decorative dividers and card edges */
+  --color-control: #6e655a; /* edges of inputs and checkboxes, 3:1 against bg and surface */
+
+  /* Text */
+  --color-text: #f3ecdf;
+  --color-muted: #c9c0b2;
+  --color-subtle: #b3a999;
+  --color-dim-muted: #a79e91; /* recording screen only, on bg-dim */
+  --color-dim-subtle: #8c8377; /* recording screen only, on bg-dim */
+
+  /* The one accent: record button and "Your one fix" only */
+  --color-amber: #f0a63a;
+  --color-on-amber: #1a1209;
+
+  /* Feedback screen: the lights come back up */
+  --color-lit: #2a251f;
+  --color-lit-surface: #332d26;
+  --color-lit-line: #4a4239;
+  --color-lit-text: #f7f1e6;
+  --color-lit-muted: #cfc5b5;
+
+  --radius-control: 12px;
+  --radius-card: 18px;
+
+  --ease-house: cubic-bezier(0.2, 0, 0, 1);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    color-scheme: dark;
+    background-color: var(--color-bg);
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  a,
+  button,
+  [role="button"],
+  label,
+  input,
+  textarea {
+    touch-action: manipulation;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  a[href] {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-text);
+    outline-offset: 3px;
+  }
+  ::selection {
+    background-color: var(--color-text);
+    color: var(--color-bg);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Small uppercase label above a section ("Today's topic", "Your one fix"). */
+@utility eyebrow {
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* The page column: phone width, centred on larger screens, clear of notches and the home bar. */
+@utility screen-column {
+  margin-inline: auto;
+  display: flex;
+  width: 100%;
+  max-width: 420px;
+  min-height: 100dvh;
+  flex-direction: column;
+  padding-top: calc(env(safe-area-inset-top) + 40px);
+  padding-bottom: calc(env(safe-area-inset-bottom) + 24px);
+  padding-left: calc(env(safe-area-inset-left) + 24px);
+  padding-right: calc(env(safe-area-inset-right) + 24px);
+}
+
+@keyframes listen {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.listening-dot {
+  animation: listen 0.9s ease-in-out infinite alternate;
+}
+.listening-dot:nth-child(2) {
+  animation-delay: 0.3s;
+}
+.listening-dot:nth-child(3) {
+  animation-delay: 0.6s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
