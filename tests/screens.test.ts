@@ -181,6 +181,8 @@ describe("colour contrast of every text pair the screens use (WCAG AA)", () => {
     ["on-amber", "amber", 4.5], // "Your one fix" text on amber
     ["amber", "surface", 4.5], ["amber", "bg", 4.5], // amber eyebrow on Home's fix card
     ["lit-text", "lit", 4.5], ["lit-muted", "lit", 4.5], ["lit-text", "lit-surface", 4.5], ["lit-muted", "lit-surface", 4.5],
+    ["danger", "bg", 4.5], ["danger", "danger-soft", 4.5], ["text", "danger-soft", 4.5], // form errors
+    ["danger", "surface", 3], // the red edge around a field that needs attention
     ["control", "bg", 3], ["control", "surface", 3], // input and checkbox edges
     ["amber", "bg-dim", 3], ["amber", "lit", 3], // record and stop buttons against their screens
   ];

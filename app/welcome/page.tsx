@@ -33,5 +33,7 @@ async function Setup() {
     .eq("id", data.user.id)
     .maybeSingle();
   if (student?.consented_at) redirect("/home");
-  return <WelcomeForm job={student?.job ?? ""} days={(student?.practice_days as number[] | undefined) ?? [1, 3, 5]} />;
+  // No days are picked for the student: they choose all three themselves. (The table's default
+  // {1,3,5} is only a fallback for rows created before Welcome existed.)
+  return <WelcomeForm job={student?.job ?? ""} days={[]} />;
 }

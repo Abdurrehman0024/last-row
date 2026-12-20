@@ -24,6 +24,8 @@
   --color-dim-subtle: #8c8377; /* recording screen only, on bg-dim */
 
   /* The one accent: record button and "Your one fix" only */
+  --color-danger: #ff8a7a; /* what still needs doing on a form; 8:1 on bg, never used for decoration */
+  --color-danger-soft: #2a1714; /* tint behind a field that needs attention */
   --color-amber: #f0a63a;
   --color-on-amber: #1a1209;
 
@@ -83,6 +85,21 @@
   ::selection {
     background-color: var(--color-text);
     color: var(--color-bg);
+  }
+}
+
+/* One short side-to-side nudge on the field that needs attention. Off with reduced motion. */
+@keyframes nudge {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+@utility nudge {
+  animation: nudge 360ms var(--ease-house) 1;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
   }
 }
 
