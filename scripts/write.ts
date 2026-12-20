@@ -4,7 +4,7 @@
 import { existsSync } from "node:fs";
 import { transcribeSample } from "../lib/engine/transcribe";
 import { coach } from "../lib/engine";
-import { askJson } from "../lib/llm";
+import { askJson, moderate } from "../lib/llm";
 import { bannedTopic, fixIsForNextTopic, MAX_WORDS, problem, studentQuotes, wordCount } from "../lib/engine/write";
 import { quotesAreReal } from "../lib/engine/quotes";
 import type { AskJson, Check, Feedback } from "../lib/engine/types";
@@ -32,7 +32,8 @@ async function runSample(id: string): Promise<boolean> {
     }
     return out;
   };
-  const r = await coach(t, { currentFix: null, timesLanded: 0 }, ask);
+  // With the real moderation too, so a false flag on a normal speech would show here.
+  const r = await coach(t, { currentFix: null, timesLanded: 0 }, ask, { moderate });
   console.log(`\n=== sample ${id} ===`);
   if (r.status !== "done") {
     console.log(`  needs_retake: ${r.reason}`);

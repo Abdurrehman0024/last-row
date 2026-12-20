@@ -33,4 +33,6 @@ export type AskJson = <T>(args: {
   system: string;
   user: string;
   schema: z.ZodType<T>;
+  /** Guardrail: hard cap on the reply's tokens (max_output_tokens). Optional. */
+  maxOutputTokens?: number;
 }) => Promise<T>;

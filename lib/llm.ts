@@ -12,6 +12,14 @@ export const DEFAULT_MODEL = "gpt-5.4-mini";
 // The small slice of the OpenAI SDK we use, so tests can pass a fake client.
 type OutputItem = { type: string; content?: { type: string; text?: string; refusal?: string }[] };
 export type LlmClient = {
+  moderations?: {
+    create(
+      params: { model: string; input: string | string[] },
+      options?: { timeout?: number; maxRetries?: number },
+    ): Promise<{
+      results: { flagged: boolean; categories: Record<string, boolean | null>; category_scores: Record<string, number> }[];
+    }>;
+  };
   responses: {
     create(params: Record<string, unknown>): Promise<{
       status?: string | null;
@@ -28,7 +36,7 @@ export function jsonFormat<T>(schema: z.ZodType<T>) {
 }
 
 export function makeAskJson(getClient: () => LlmClient): AskJson {
-  return async ({ system, user, schema }) => {
+  return async ({ system, user, schema, maxOutputTokens }) => {
     const client = getClient();
     let res;
     try {
@@ -41,6 +49,8 @@ export function makeAskJson(getClient: () => LlmClient): AskJson {
         // and says it errors on other GPT-5 models; gpt-5.4-mini is not listed as accepting it.
         // Lowest-variance setting we can rely on: the lowest reasoning effort.
         reasoning: { effort: "none" },
+        // Guardrail: a hard ceiling on the reply length, so the model physically can't ramble.
+        ...(maxOutputTokens ? { max_output_tokens: maxOutputTokens } : {}),
       });
     } catch (err) {
       if ((err as { status?: number })?.status === 401) {
@@ -76,3 +86,40 @@ function getDefaultClient(): LlmClient {
 }
 
 export const askJson: AskJson = makeAskJson(getDefaultClient);
+
+// ---- Moderation (guardrails) ----
+// OpenAI's Moderation endpoint is free to use. omni-moderation-latest is the current model
+// (openai SDK 7.x: ModerationModel). It returns one result per input with a boolean and a score
+// per category. The API's own booleans are strict (it flags "kill it on stage"), so the guardrail
+// layer (lib/guardrails/moderate.ts) decides on the scores with its own thresholds.
+export const MODERATION_MODEL = "omni-moderation-latest";
+export type ModerationResult = { flagged: boolean; categories: string[]; scores: Record<string, number> };
+/** One text, or several (one API call): the result is the worst case, the highest score per category. */
+export type Moderate = (text: string | string[]) => Promise<ModerationResult>;
+
+export function makeModerate(getClient: () => LlmClient): Moderate {
+  return async (text) => {
+    const client = getClient();
+    if (!client.moderations) throw new Error("moderation not available on this client");
+    let res;
+    try {
+      // 10 s, no retry: moderation must never hold up a student for long.
+      res = await client.moderations.create({ model: MODERATION_MODEL, input: text }, { timeout: 10_000, maxRetries: 0 });
+    } catch (err) {
+      if ((err as { status?: number })?.status === 401) {
+        throw new Error("OpenAI rejected the API key (401). Check OPENAI_API_KEY in .env.local.");
+      }
+      throw err;
+    }
+    if (!res.results?.length) throw new Error("OpenAI moderation returned no result");
+    const categories = new Set<string>();
+    const scores: Record<string, number> = {};
+    for (const r of res.results) {
+      for (const [name, on] of Object.entries(r.categories)) if (on === true) categories.add(name);
+      for (const [name, v] of Object.entries(r.category_scores ?? {})) scores[name] = Math.max(scores[name] ?? 0, v);
+    }
+    return { flagged: res.results.some((r) => r.flagged) || categories.size > 0, categories: [...categories], scores };
+  };
+}
+
+export const moderate: Moderate = makeModerate(getDefaultClient);

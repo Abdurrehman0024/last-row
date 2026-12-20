@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import path from "node:path";
 
 // The lecture cards (content/cards.md, Step 14) are the assistant's only source of teaching.
 // Format, one card per "## <n>. <title>" heading:
@@ -62,8 +63,12 @@ export function parseCards(text: string): Card[] {
   return cards;
 }
 
-export function loadCards(path = "content/cards.md"): Card[] {
-  return parseCards(readFileSync(path, "utf8"));
+// Deploy safety: the default is a LITERAL path, so Next's file tracer ships content/cards.md and
+// nothing else. A variable path makes it trace the whole project (samples/, private/).
+// The override is for scripts and tests only, and is hidden from the tracer.
+export function loadCards(file?: string): Card[] {
+  if (file) return parseCards(readFileSync(/* turbopackIgnore: true */ file, "utf8"));
+  return parseCards(readFileSync(path.join(process.cwd(), "content", "cards.md"), "utf8"));
 }
 
 export function formatCardsForPrompt(cards: Card[]): string {
