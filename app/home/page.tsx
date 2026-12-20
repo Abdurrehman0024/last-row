@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { ensureStudentRow } from "@/lib/supabase/admin";
@@ -27,6 +28,9 @@ async function Account() {
   return (
     <>
       <p>Logged in as {user.email}</p>
+      <p>
+        <Link href="/record">Record today&apos;s talk</Link>
+      </p>
       <form action={signOut}>
         <button type="submit">Sign out</button>
       </form>

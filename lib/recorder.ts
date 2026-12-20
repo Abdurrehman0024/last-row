@@ -14,10 +14,13 @@ export async function startRecording(preview: HTMLVideoElement) {
 
   return () =>
     new Promise<Blob>((resolve) => {
-      recorder.onstop = () => {
+      const finish = () => {
         stream.getTracks().forEach((t) => t.stop());
-        resolve(new Blob(chunks, { type: recorder.mimeType }));
+        resolve(new Blob(chunks, { type: recorder.mimeType || mimeType || "" }));
       };
+      // The browser may already have stopped it (mic taken away, phone locked): keep what we have.
+      if (recorder.state === "inactive") return finish();
+      recorder.onstop = finish;
       recorder.stop();
     });
 }

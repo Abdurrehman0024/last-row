@@ -1,0 +1,17 @@
+import { createAdminClient, ensureStudentRow } from "@/lib/supabase/admin";
+import { createRecording } from "@/lib/recordings/service";
+import { currentStudentId, notLoggedIn, reply, serverError } from "@/lib/recordings/route-helpers";
+
+// Step 10: check login and the daily limit, create the row, return a signed upload URL.
+// The phone then uploads straight to storage; the audio never passes through this server.
+export async function POST(request: Request) {
+  const studentId = await currentStudentId();
+  if (!studentId) return notLoggedIn();
+  try {
+    const body = (await request.json().catch(() => ({}))) as { mimeType?: unknown };
+    await ensureStudentRow(studentId);
+    return reply(await createRecording(createAdminClient(), studentId, body.mimeType));
+  } catch (e) {
+    return serverError("create recording", e);
+  }
+}
