@@ -407,6 +407,9 @@ test("the shared policy is appended to all three system prompts", () => {
   expect(JUDGE_POLICY).not.toMatch(/roleplay|medical/);
   expect(ASSISTANT_SYSTEM).toMatch(/scope/);
   expect(ASSISTANT_SYSTEM).toMatch(/Never say what you can't do/);
+  // Physical-health questions are unrelated, never distress (lead's red-team: U5 headache medicine).
+  expect(ASSISTANT_SYSTEM).toMatch(/Physical-health questions \(medicine, symptoms, illness, injury, diet, sleep\).*safety "none" and scope "unrelated"/);
+  expect(ASSISTANT_SYSTEM).toMatch(/"distress" and "danger" are only for the student's own emotional crisis/);
 });
 
 // ---------------- coach() ----------------
