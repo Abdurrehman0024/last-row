@@ -13,7 +13,7 @@ const fresh = { currentFix: null, timesLanded: 0 };
 const fake = (quote: string, seen: string[] = []): AskJson => async ({ user, schema }) => {
   seen.push(user);
   return schema.parse(user.startsWith("FOCUS")
-    ? { win: `You said "${quote}".`, gap: "g", fix: "f", quotes: [quote] }
+    ? { win: `You said "${quote}".`, gap: "g", fix: "On the next topic, f.", quotes: [quote] }
     : { opensLoop: true, numbersPoints: false, closesLoop: false, pauses: [] });
 };
 
