@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Brand, Screen } from "@/components/screen";
@@ -79,7 +80,23 @@ async function Today() {
         </p>
       )}
 
-      <form action={signOut} className="flex justify-center">
+      <nav aria-label="Main" className="flex gap-2.5">
+        <Link
+          href="/home"
+          aria-current="page"
+          className="flex h-11 flex-1 items-center justify-center rounded-full bg-surface-2 text-[15px] font-medium text-text"
+        >
+          Practise
+        </Link>
+        <Link
+          href="/ask"
+          className="flex h-11 flex-1 items-center justify-center rounded-full border border-line px-3 text-center text-[15px] leading-tight font-medium text-text hover:bg-surface active:bg-surface-2"
+        >
+          Ask about the lecture
+        </Link>
+      </nav>
+
+      <form action={signOut} className="-mt-2 flex justify-center">
         <Button variant="ghost" size="sm" type="submit">
           Sign out
         </Button>
