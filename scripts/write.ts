@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { transcribeSample } from "../lib/engine/transcribe";
 import { coach } from "../lib/engine";
 import { askJson } from "../lib/llm";
-import { bannedTopic, fixIsForNextTopic, MAX_WORDS, problem, wordCount } from "../lib/engine/write";
+import { bannedTopic, fixIsForNextTopic, MAX_WORDS, problem, studentQuotes, wordCount } from "../lib/engine/write";
 import { quotesAreReal } from "../lib/engine/quotes";
 import type { AskJson, Check, Feedback } from "../lib/engine/types";
 
@@ -23,8 +23,12 @@ async function runSample(id: string): Promise<boolean> {
   const ask: AskJson = async (args) => {
     const out = await askJson(args);
     if (args.user.startsWith("FOCUS")) {
-      const why = problem(out as Feedback, t.text);
+      const reply = out as Feedback;
+      const kept = studentQuotes(reply.quotes);
+      const why = problem({ ...reply, quotes: kept }, t.text);
       if (why) rejected.push(`${why}: ${JSON.stringify(out)}`);
+      else if (kept.length < reply.quotes.length)
+        rejected.push(`(accepted; lecture lines dropped from quotes: ${JSON.stringify(reply.quotes.filter((q) => !kept.includes(q)))})`);
     }
     return out;
   };

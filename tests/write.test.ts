@@ -73,3 +73,25 @@ test("FOCUS structure carries the closed-loop lecture lines", () => {
   expect(user).toContain("end that loop by making a call back");
   expect(user).toContain("their mind keeps drifting");
 });
+
+test("lecture lines in quotes are dropped, and the student quotes are kept without a retry", async () => {
+  const seen: string[] = [];
+  const mixed = {
+    ...good,
+    quotes: [
+      "Here are the two reasons",
+      "After you say number one, share the point, then give a brief pause before moving to number two.",
+      "Is he ending?",
+    ],
+  };
+  const r = await write(t, m, checks, "pauses", replies([mixed], seen));
+  expect(seen).toHaveLength(1);
+  expect(r.quotes).toEqual(["Here are the two reasons"]);
+});
+
+test("a reply whose only quotes are lecture lines is still rejected", async () => {
+  const seen: string[] = [];
+  const lectureOnly = { ...good, quotes: ["Pause creates importance. Silence forces processing."] };
+  expect(await write(t, m, checks, "pauses", replies([lectureOnly], seen))).toEqual(fallback("pauses"));
+  expect(seen).toHaveLength(2);
+});
