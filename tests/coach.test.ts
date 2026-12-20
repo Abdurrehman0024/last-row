@@ -30,6 +30,11 @@ test("an invented quote is retried once, then replaced by safe text", async () =
   expect(seen).toHaveLength(3);
   expect(r.status === "done" && r.feedback.quotes).toEqual([]);
 });
+test("the writer never hears about vocal variety while it is hidden", async () => {
+  const seen: string[] = [];
+  await coach(transcript, fresh, fake("two reasons", seen));
+  expect(seen[1]).not.toMatch(/variety|stretch/i);
+});
 test("unclear audio never reaches the language model", async () => {
   const seen: string[] = [];
   const r = await coach({ ...transcript, clarity: 0.4 }, fresh, fake("x", seen));

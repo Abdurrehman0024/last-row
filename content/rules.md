@@ -25,6 +25,12 @@ Lecture (01:29:22 to 01:44:58):
 Engine rule (judge.ts): opensLoop, numbersPoints, closesLoop.
 Landed = all three. Almost = two. Not yet = one or none.
 
+## Asking for a new recording
+
+Under 20 seconds, not English, fewer than 40 words a minute, or clarity under MIN_CLARITY (0.75).
+Background noise is NOT detected yet: everyday noise is transcribed with high confidence, so
+clarity stays high. Deferred on 2026-12-20; the clarity check remains only for badly garbled audio.
+
 ## 2. Pauses (tonal pattern 5)
 
 Lecture (01:56:25 to 01:59:53):
@@ -34,12 +40,21 @@ Lecture (01:56:25 to 01:59:53):
 - "Whatever feels like a normal pause, add two more seconds. Pause creates importance. Silence
   forces processing."
 
-Engine rule: a gap of MIN_PAUSE or more between words (GUESS: 1.0 s), labelled deliberate or
+Engine rule: a gap of MIN_PAUSE or more between words (1.0 s), labelled deliberate or
 hesitation by the language model. Landed = 2 or more deliberate pauses a minute (GUESS).
+MIN_PAUSE checked on real recordings: planned pauses measured 1.44 to 3.06 s; ordinary gaps
+between words never went above 0.72 s. 1.0 s sits safely between them.
 Note: a deliberate pause can sit mid-sentence, right before the important word. That is what
 the lecture teaches, so a mid-sentence pause is not automatically a hesitation.
 
-## 3. Vocal variety (tonal patterns 3 and 4)
+## 3. Vocal variety (tonal patterns 3 and 4): HIDDEN in this version
+
+Hidden on 2026-12-20, using the guide's Step 4 fallback ("hide vocal variety and ship with two
+checks"). On the real sample recordings, the per-letter timing measure flagged mostly the last
+word of each phrase, which every speaker slows down on, so the robotic sample scored as many
+stretched words as the expressive one. Real emphasis showed up more as a short pause before the
+key word, and probably as pitch and loudness, which this version cannot measure. The coach never
+chooses it as the fix and never comments on it. The lecture content below stays for later.
 
 Lecture (01:51:44 to 01:55:19, summary at 01:59:53):
 - Varying speeds: "Unimportant words compressed, important words slowed." "Speed variation keeps
@@ -69,7 +84,8 @@ This is the shape Last Row follows: one win that quotes the speaker, one gap, on
 
 ## Choosing the one fix
 
-- Order: structure, then pauses, then vocal variety. Structure is "80% of everything".
+- Order: structure, then pauses. (Vocal variety would come third, but it is hidden.) Structure is
+  "80% of everything".
 - A fix stays until it lands in two recordings (GUESS: number of recordings).
 - "Don't redo the video. Just keep going onto the next topic." (02:53:50) The fix is always for the
   next topic, never a redo.

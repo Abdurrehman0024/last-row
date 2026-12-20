@@ -49,10 +49,20 @@ describe("choosing the fix", () => {
     expect(nextFix(fresh, all({ structure: "almost", pauses: "not_yet" })).currentFix).toBe("structure"));
   test("no fix when everything landed", () => expect(nextFix(fresh, all({})).currentFix).toBeNull());
   test("stays until it lands twice, then moves on", () => {
-    const s1 = nextFix({ currentFix: "pauses", timesLanded: 0 }, all({ variety: "not_yet" }));
-    expect(s1).toEqual({ currentFix: "pauses", timesLanded: 1 });
-    expect(nextFix(s1, all({ variety: "not_yet" }))).toEqual({ currentFix: "variety", timesLanded: 0 });
+    const s1 = nextFix({ currentFix: "structure", timesLanded: 0 }, all({ pauses: "not_yet" }));
+    expect(s1).toEqual({ currentFix: "structure", timesLanded: 1 });
+    expect(nextFix(s1, all({ pauses: "not_yet" }))).toEqual({ currentFix: "pauses", timesLanded: 0 });
   });
+  // Vocal variety is hidden (guide Step 4 fallback): timing alone can't tell emphasis
+  // from the natural slowing at the end of a phrase.
+  test("vocal variety is never chosen while it is hidden", () => {
+    expect(nextFix(fresh, all({ variety: "not_yet" })).currentFix).toBeNull();
+    expect(nextFix({ currentFix: "pauses", timesLanded: 1 }, all({ variety: "not_yet" })))
+      .toEqual({ currentFix: null, timesLanded: 0 });
+  });
+  test("an old variety fix is replaced by the first open visible check", () =>
+    expect(nextFix({ currentFix: "variety", timesLanded: 1 }, all({ pauses: "almost", variety: "not_yet" })))
+      .toEqual({ currentFix: "pauses", timesLanded: 0 }));
 });
 
 test("rejects a quote the student never said", () => {
