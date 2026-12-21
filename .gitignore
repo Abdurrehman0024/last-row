@@ -48,3 +48,6 @@ private/
 
 # Claude memory notes (contain personal details, never commit)
 .claude/
+
+# vitest output
+.vitest/
