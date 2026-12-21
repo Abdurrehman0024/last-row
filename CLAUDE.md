@@ -1,0 +1,112 @@
+# Last Row: project guide for Claude
+
+Read this first in every session. Also read AGENTS.md (Next.js 16 rules).
+
+## What this is
+Last Row is a phone-first web app that coaches public speaking using ONE lecture by Waqas Hassan
+("10X your Speaking Skills with Gen AI", 28 Dec 2025). Goal: 10 to 12 recordings per student in 30 days,
+one fix at a time. Three roles:
+- Feedback partner: a 1 to 3 minute recording in, one win, one gap, one fix (for the NEXT topic) out.
+- Teaching assistant: answers, examples and quizzes from the lecture only.
+- Accountability partner: three practice days a week, one email on a missed day (logic only so far).
+
+Owner: Abdur Rehman (GitHub Abdurrehman0024, repo last-row, branch main).
+
+## Non-negotiable rules
+1. The lecture is the single source of truth. Nothing in judgement, feedback or teaching may be invented,
+   hardcoded on a whim or assumed. Every rule, example, gap, fix and fallback line must trace to the
+   lecture with a timestamp (see content/rules.md and content/cards.md).
+2. Engine rules: code measures the audio; the model only answers yes/no on structure and labels pauses;
+   code scores checks and picks the ONE fix (structure, then pauses); the model writes win/gap/fix;
+   code verifies every quote exists in the transcript, length < 70 words, no banned topics, fix is for the
+   next topic; after two failed tries use the fixed fallback text (in Waqas's words).
+3. Never comment on accent, grammar, pitch, overall speed, volume, energy, filler words, stammering,
+   introversion. Never show scores or charts. The coach is not Waqas.
+4. Only lib/llm.ts may import the OpenAI SDK.
+5. Never add a special case for one sample; improve the general rule or prompt.
+6. Git: NO "Co-Authored-By: Claude" (or any Claude attribution) in commits or PRs. Stage files by path.
+   Never commit .env.local, samples/, private/, .next/, audio or video.
+7. Design: minimal, efficient, only what adds value. NO em or en dashes in any UI copy (model text is
+   cleaned at display time by noDashes() in lib/ui/plain-text.ts). No typical AI-website look (no
+   gradients, glows, emoji, filler). Dark theatre theme; amber (#F0A63A) ONLY for the record/stop button
+   and "Your one fix". Inter font only. 44 px targets, 4.5:1 contrast, reduced motion respected.
+   Errors stay calm: bold message + a small shake, no red boxes (owner rejected the alarming version).
+8. Before marking anything done, run its tests/checks yourself and show the evidence.
+
+## Decisions already made (and why)
+- Model: OpenAI gpt-5.4-mini (no "gpt-5.5-mini" exists in the API). Reasoning effort "none", no
+  temperature (not supported), strict JSON schema, 30 s timeout.
+- MIN_PAUSE stays 1.0 s: real deliberate pauses measured 1.44 to 3.06 s, normal gaps never above 0.72 s.
+- Vocal variety is HIDDEN (decide.ts ORDER = structure, pauses): timing could not tell real emphasis
+  from end-of-phrase slowing on real recordings. Guide's own fallback.
+- Noise detection deferred: everyday noise is transcribed with high confidence, so clarity can't refuse
+  it. Sample 5's live test is skipped on purpose.
+- Off-lecture questions: speaking-related → "Waqas didn't cover this in the lecture." + at most 2 plain
+  sentences (no lecture techniques). Unrelated (code, maths, medical, politics...) → one-line redirect.
+  Physical-health questions are "unrelated", never "distress".
+- Support email for students in distress: content/support.json. Danger → emergency line FIRST.
+- Guardrails (lib/guardrails/): shared policy appended to every prompt; code pre-checks (small talk,
+  jailbreak phrases, too long, non-English) with no model call; OpenAI Moderation on questions,
+  transcripts (sentence by sentence), answers and feedback with tuned thresholds; 120-word answers.
+- Recording: one tap on Home starts recording in place (like a phone voice recorder); /record redirects
+  to /home. Takes are kept in IndexedDB until the upload succeeds.
+- Welcome: no pre-selected practice days.
+- Lecture clips ("Hear Waqas do it"): audio only, cut from the lecture video, verified, stored in the
+  private Supabase bucket "clips"; manifest content/clips.json. Video time = transcript time - 916 s.
+  Welcome greeting from Waqas: skipped for now.
+- Step 8 gate items deferred by the owner: recordings from two other people (one strong accent),
+  noise sample, Waqas's approval.
+
+## Where things live
+- lib/engine/: transcribe, measure, judge, decide, write, quotes, index (coach()). The core.
+- lib/assistant/: lecture cards loader + ask() (teaching assistant). lib/chat/: chat API service.
+- lib/guardrails/: policy, classify, moderate. lib/recordings/: service, rules, library, recorder-ui.
+- lib/supabase/: client (publishable key), server (cookies), admin (secret key, server-only).
+- app/: login, auth/confirm, welcome, home (+ recorder.tsx), recordings (list + [id] feedback), ask, api/*.
+- components/: screen, record-button, spotlight, waiting, week-dots, notice, ui/* (shadcn-style).
+- content/: cards.md (18 lecture cards), rules.md, topics.json, clips.json, support.json,
+  assistant-questions.json, redteam.json.
+- supabase/schema.sql + supabase/migrations/002_process_recording.sql (both already applied).
+- NOT in git (copy by hand between machines): .env.local, samples/ (5 test recordings + cached
+  transcripts), private/lecture/ (full transcript with participant names, notes, the lecture video,
+  clips). private/ contains personal data: never copy names or personal stories into content/.
+  Read the transcript WHOLE when you need it, never section by section.
+
+## Env var names (.env.local, never print or commit)
+ELEVENLABS_API_KEY, OPENAI_API_KEY, OPENAI_MODEL, NEXT_PUBLIC_SUPABASE_URL,
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY.
+
+## Commands
+- Offline tests: `npx vitest run` (about 280 pass). On Windows run from PowerShell if Git Bash reports
+  "failed to find the current suite" (drive-letter casing quirk).
+- Type check: `npx tsc --noEmit -p .`   Build: `npx next build`   Dev: `npm run dev` (port 3000).
+- Live checks (need .env.local and a running dev server; each creates and deletes its own test users):
+  `npx tsx --env-file=.env.local scripts/check-security.ts`
+  `npx tsx --env-file=.env.local scripts/check-recordings.ts --base=http://localhost:3000`
+  `npx tsx --env-file=.env.local scripts/check-chat.ts --base=http://localhost:3000`
+  `npx tsx --env-file=.env.local scripts/check-library.ts --base=http://localhost:3000`
+- AI evaluation (cost a little): scripts/judge.ts --runs 3, scripts/write.ts --runs 3,
+  scripts/ask.ts --set content/assistant-questions.json, scripts/redteam.ts.
+- Engine on one file: `npm run engine -- samples/1.m4a`. Measurements: scripts/measure.ts.
+
+## Next.js 16 and platform quirks
+- proxy.ts replaces middleware. next.config.ts has cacheComponents: true: request data and clock reads
+  go inside <Suspense>, and per-request server components call `await connection()` first.
+- Previously visited routes keep client state (React Activity): reset UI state on return.
+- Windows Smart App Control can block Next's compiler ("Application Control policy"): turn it off.
+- Supabase free plan locks email templates; magic links must be opened in the same browser (copy and
+  paste the link) until custom SMTP is set up.
+
+## Open items
+- "Hear Waqas do it" player on the feedback screen (clips are ready; slot reserved in status.tsx).
+- Count deleted recordings toward the daily limit of 3 (delete currently frees a slot).
+- Custom SMTP (email service + domain), then the reminder job (lib/reminders.ts logic exists).
+- Consent text promises reminder emails: build them before the beta or soften the wording.
+- Vercel preview + real iPhone/Android tests. Job queue before all 500 to 600 students.
+- Waqas: approve rules, sample feedback and clips; grade 30 recordings (launch needs 24 of 30).
+
+## Reference docs (owner's claude.ai docs, private)
+- Build overview: https://claude.ai/artifact/SjzHCk2UKaLEC2enBb7avM
+- Implementation plan: https://claude.ai/artifact/YLjvVCvDGqLzES5UKwxxA8
+- Original build guide and plan PDFs: kept outside the repo ("Last Row developer build guide.pdf",
+  "Speaking coach implementation plan.pdf").
