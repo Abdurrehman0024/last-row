@@ -75,6 +75,11 @@ Owner: Abdur Rehman (GitHub Abdurrehman0024, repo last-row, branch main).
   keys: provider error messages are never copied (they can echo a key). Self-harm routing is
   deliberately NOT logged (sensitive). report() never throws.
 
+- Hosting (2026-12-22): Vercel project "last-row" (account abdurrehman0024, Hobby plan), live at
+  https://last-row-bay.vercel.app. Functions run in bom1 (Mumbai, vercel.json) next to Supabase
+  (ap-south-1). Every push to main deploys to production; other branches get preview URLs. Env vars
+  (the six below) are set for production and preview. Live checks take --base=https://last-row-bay.vercel.app.
+
 ## Where things live
 - lib/engine/: transcribe, measure, judge, decide, write, quotes, index (coach()). The core.
 - lib/assistant/: lecture cards loader + ask() (teaching assistant). lib/chat/: chat API service.
@@ -126,7 +131,7 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY.
 - Count deleted recordings toward the daily limit of 3 (delete currently frees a slot).
 - Custom SMTP (email service + domain), then the reminder job (lib/reminders.ts logic exists).
 - Consent text promises reminder emails: build them before the beta or soften the wording.
-- Vercel preview + real iPhone/Android tests. Job queue before all 500 to 600 students.
+- Real iPhone/Android tests on the live site. Job queue before all 500 to 600 students.
 - Waqas: approve rules, sample feedback and clips; grade 30 recordings (launch needs 24 of 30).
 
 ## Reference docs (owner's claude.ai docs, private)
