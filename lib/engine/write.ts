@@ -68,7 +68,11 @@ export const SAFE_QUOTES_LINE =
   'QUOTE RULE: parts of this speech are not safe to repeat. Quote ONLY the words where the speaker says how many points are coming, or a numbering phrase like "Number one". Never quote or describe anything else from the speech.';
 const STRUCTURAL = /\b(one|two|three|four|five|first|second|third|number|points?|reasons?|things?|ways?|steps?|opinions?|ideas?)\b/i;
 export const isStructuralQuote = (q: string) => STRUCTURAL.test(q) && q.split(/\s+/).filter(Boolean).length <= 12;
-export type WriteOptions = { safeQuotes?: boolean };
+export type WriteOptions = {
+  safeQuotes?: boolean;
+  /** Called when both tries failed and the fixed fallback is used, with why each try was rejected. */
+  onGiveUp?: (reasons: string[]) => void;
+};
 // Guardrail: a quote is a few of the student's words, never a whole passage (a live red-team run
 // got the whole transcript, injection included, back as one "quote").
 export const MAX_QUOTE_WORDS = 30;
@@ -190,18 +194,25 @@ export async function write(
   t: Transcript, m: Measures, checks: Checks, focus: Check | null, ask: AskJson, opts: WriteOptions = {},
 ): Promise<Feedback> {
   const user = userMessage(t, m, checks, focus, opts);
+  const reasons: string[] = [];
   for (let attempt = 0; attempt < 2; attempt++) {
     let reply: Feedback;
     try {
       reply = await ask({ system: SYSTEM, user, schema: Feedback, maxOutputTokens: WRITER_MAX_OUTPUT_TOKENS });
     } catch (e) {
       // Cut off at the token ceiling: count it as a failed try.
-      if (e instanceof Error && /incomplete/i.test(e.message)) continue;
+      if (e instanceof Error && /incomplete/i.test(e.message)) {
+        reasons.push("cut off at the length limit");
+        continue;
+      }
       throw e;
     }
     const feedback = { ...reply, quotes: studentQuotes(reply.quotes) };
-    if (!problem(feedback, t.text, opts)) return feedback;
+    const why = problem(feedback, t.text, opts);
+    if (!why) return feedback;
+    reasons.push(why);
   }
+  opts.onGiveUp?.(reasons);
   return fallback(focus);
 }
 

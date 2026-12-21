@@ -58,11 +58,19 @@ export async function coach(t: Transcript, state: FixState, ask: AskJson, opts: 
     return { status: "done" as const, measures, checks, next, feedback: selfHarmFeedback(email), support: `${EMERGENCY_LINE} ${supportLine(email)}` };
   }
 
-  let feedback = await write(t, measures, checks, next.currentFix, ask, { safeQuotes: verdict.kind === "harmful" });
+  // The log lines below are plain words for the owner's event log, never the speech or feedback text.
+  let feedback = await write(t, measures, checks, next.currentFix, ask, {
+    safeQuotes: verdict.kind === "harmful",
+    onGiveUp: (reasons) =>
+      log(`[feedback] The feedback writer missed the rules on both tries (${reasons.join("; ")}), so the student got the fixed feedback in Waqas's words.`),
+  });
   // Guardrails: moderate the written feedback; anything flagged becomes the lecture fallback.
   if (feedback.quotes.length) {
     const out = await screen(`${feedbackText(feedback)} ${feedback.quotes.join(" ")}`, moderate, log);
-    if (out.kind !== "none") feedback = fallback(next.currentFix);
+    if (out.kind !== "none") {
+      feedback = fallback(next.currentFix);
+      log(`[feedback] The safety check flagged the written feedback (${out.categories.join(", ")}), so the student got the fixed feedback in Waqas's words.`);
+    }
   }
   return { status: "done" as const, measures, checks, next, feedback };
 }

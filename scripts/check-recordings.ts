@@ -51,7 +51,7 @@ const created: string[] = [];
 async function makeUser(label: string, consented = true): Promise<TestUser> {
   const email = `lastrow-test-${label}+${randomBytes(4).toString("hex")}@example.com`;
   const password = randomBytes(24).toString("base64url");
-  const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, app_metadata: { test: true } });
   if (error || !data.user) throw new Error(`create test user ${label}: ${error?.message}`);
   created.push(data.user.id);
 
@@ -204,7 +204,8 @@ async function checkFailedThenRetry() {
   const after = await progress(u.id);
   info(`retry → ${second.status} ${JSON.stringify(second.body)}; row status=${r2.status} fix=${r2.fix}; progress ${before.current_fix}/${before.times_landed} → ${mid.current_fix}/${mid.times_landed} → ${after.current_fix}/${after.times_landed}`);
   const logSafe = logs.length === 1 && !logs[0].includes(process.env.ELEVENLABS_API_KEY!) && !/invalid_api_key/.test(logs[0]);
-  const pass = first.status === 500 && r1.status === "failed" && r1.error === "transcribe_failed"
+  // "<step>:<kind>" (lib/failures.ts): a rejected key is something only the owner can fix.
+  const pass = first.status === 500 && r1.status === "failed" && r1.error === "transcribe_failed:setup"
     && mid.current_fix === before.current_fix && mid.times_landed === before.times_landed
     && second.status === 200 && r2.status === "done" && r2.fix === "pauses" && logSafe;
   report(name, pass, `failed with code ${r1.error}, progress untouched while failed, retry → ${r2.status}, log has no speech/keys=${logSafe}`);

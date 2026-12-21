@@ -4,7 +4,11 @@ import type { Transcript } from "./types";
 
 // Used by the app: give it the audio downloaded from storage.
 export async function transcribe(file: ReadStream | Blob): Promise<Transcript> {
-  const client = new ElevenLabsClient(); // reads ELEVENLABS_API_KEY
+  // Reads ELEVENLABS_API_KEY. The SDK's own default waits 240 s per try, longer than the process
+  // route may run (120 s). 45 s with one retry (the SDK retries 408, 429 and 5xx with backoff)
+  // keeps a slow or busy Scribe inside the time budget in service.ts, so the student gets a
+  // clear "try again" instead of a page that waits forever. A 3 minute talk transcribes in seconds.
+  const client = new ElevenLabsClient({ timeoutInSeconds: 45, maxRetries: 1 });
   const res = await client.speechToText.convert({
     file,
     modelId: "scribe_v2",

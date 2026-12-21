@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Brand, Screen } from "@/components/screen";
 import { Dots } from "@/components/waiting";
 import { createClient } from "@/lib/supabase/server";
+import { isAuthTrouble } from "@/lib/failures";
 import { ensureStudentRow } from "@/lib/supabase/admin";
 import { WelcomeForm } from "./welcome-form";
 
@@ -32,7 +33,9 @@ export default function WelcomePage() {
 async function Setup() {
   await connection();
   const supabase = await createClient();
-  const { data } = await supabase.auth.getUser();
+  const { data, error: authError } = await supabase.auth.getUser();
+  // Supabase unreachable is not "signed out": show "This page didn't load" (Try again), not the login screen.
+  if (authError && isAuthTrouble(authError)) throw authError;
   if (!data.user) redirect("/login");
   await ensureStudentRow(data.user.id);
   const { data: student } = await supabase

@@ -5,6 +5,7 @@ import { WAIT, WaitScreen } from "@/components/waiting";
 import { Button } from "@/components/ui/button";
 import { MainNav } from "@/components/main-nav";
 import { createClient } from "@/lib/supabase/server";
+import { isAuthTrouble } from "@/lib/failures";
 import { createAdminClient, ensureStudentRow } from "@/lib/supabase/admin";
 import { homeSummary } from "@/lib/recordings/service";
 import { homeFixLine } from "@/lib/home";
@@ -25,7 +26,9 @@ async function Today() {
   // Per-request: the auth check reads the clock, which can't happen while prerendering.
   await connection();
   const supabase = await createClient();
-  const { data } = await supabase.auth.getUser();
+  const { data, error: authError } = await supabase.auth.getUser();
+  // Supabase unreachable is not "signed out": show "This page didn't load" (Try again), not the login screen.
+  if (authError && isAuthTrouble(authError)) throw authError;
   const user = data.user;
   if (!user) redirect("/login");
 

@@ -8,6 +8,7 @@ import type { AskJson } from "../engine/types";
 import { safeTimeZone, startOfLocalDay } from "../recordings/rules";
 import type { Reply } from "../recordings/service";
 import { noDashes } from "../ui/plain-text";
+import { report as realReport, type Report } from "../log";
 import {
   CHAT_DAILY_LIMIT,
   CHAT_LIMIT_MESSAGE,
@@ -82,7 +83,22 @@ const toFix = (f: string | null): Fix => (f === "structure" || f === "pauses" ? 
 const used = (store: ChatStore, studentId: string, student: ChatStudent, now: Date) =>
   store.countSince(studentId, startOfLocalDay(now, safeTimeZone(student.time_zone)));
 
-export type ChatDeps = { store: ChatStore; askJson: AskJson; cards?: Card[]; now?: Date; log?: (line: string) => void };
+export type ChatDeps = {
+  store: ChatStore;
+  askJson: AskJson;
+  cards?: Card[];
+  now?: Date;
+  log?: (line: string) => void;
+  /** The event log for fallbacks (lib/log.ts). Default: the console and the app_events table. */
+  report?: Report;
+};
+
+// The fallbacks worth the owner's attention, in plain words. Other guards (small talk, unrelated,
+// injection, harmful, self-harm) are the assistant working as designed, so they are not logged.
+const FALLBACK_NOTES: Partial<Record<string, string>> = {
+  no_answer: "The coach couldn't write a usable answer in two tries, so the student got the fixed \"couldn't answer\" reply.",
+  output_flagged: "The safety check flagged the coach's answer, so the student got a fixed safe reply instead.",
+};
 
 /** POST /api/chat: consent, the daily limit, history, the engine, save. */
 export async function chatTurn(deps: ChatDeps, studentId: string, body: unknown): Promise<Reply> {
@@ -107,7 +123,12 @@ export async function chatTurn(deps: ChatDeps, studentId: string, body: unknown)
   const { mode } = parsed.data;
   const rows = await store.recent(studentId, Math.ceil(HISTORY_LIMIT / 2));
   const history = toHistory(rows, HISTORY_LIMIT);
-  const result = await ask({ question: parsed.data.question, mode, job: student.job ?? "", currentFix: toFix(student.current_fix), history }, deps.askJson, { cards });
+  const notes: string[] = [];
+  const result = await ask(
+    { question: parsed.data.question, mode, job: student.job ?? "", currentFix: toFix(student.current_fix), history },
+    deps.askJson,
+    { cards, log: (line) => notes.push(line.replace(/^\[\w+\]\s*/, "")) },
+  );
 
   // A button with no typed words saves its ready-made prompt as the question.
   const question = parsed.data.question || (mode ? BUTTON_PROMPTS[mode] : "");
@@ -116,6 +137,10 @@ export async function chatTurn(deps: ChatDeps, studentId: string, body: unknown)
   const sources =
     result.covered && result.safety === "none" ? result.cardsUsed.map((n) => byNumber.get(n)).filter((t): t is string => Boolean(t)) : [];
   log(`[chat] message=${id} status=200 in ${((Date.now() - started) / 1000).toFixed(1)} s`);
+  const fallback = result.guard ? FALLBACK_NOTES[result.guard] : undefined;
+  if (fallback) notes.push(fallback);
+  const sendReport = deps.report ?? realReport;
+  for (const message of notes) await sendReport({ level: "warn", area: "chat", message, studentId, details: { message_id: id } });
 
   return {
     status: 200,

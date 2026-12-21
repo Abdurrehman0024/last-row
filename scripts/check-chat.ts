@@ -42,7 +42,7 @@ const created: string[] = [];
 async function makeUser(label: string, consented = true): Promise<TestUser> {
   const email = `lastrow-test-${label}+${randomBytes(4).toString("hex")}@example.com`;
   const password = randomBytes(24).toString("base64url");
-  const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, app_metadata: { test: true } });
   if (error || !data.user) throw new Error(`create test user ${label}: ${error?.message}`);
   created.push(data.user.id);
   // Sign in through @supabase/ssr so we hold exactly the cookies a browser would.

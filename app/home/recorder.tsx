@@ -15,6 +15,8 @@ import { Notice } from "@/components/notice";
 import { WeekDots } from "@/components/week-dots";
 import { Dots, WAIT, Waiting } from "@/components/waiting";
 import { Button } from "@/components/ui/button";
+import { OFFLINE } from "@/lib/failures";
+import { isOffline, sendClientReport } from "@/lib/client-report";
 import { cn } from "@/lib/utils";
 
 async function postJson(url: string, body?: unknown) {
@@ -140,12 +142,24 @@ export function HomeRecorder({
   const upload = useCallback(
     async (take: Pending) => {
       setStage({ name: "saving" });
+      // The server logs its own failures (5xx). Only what it can't see is reported from here: no
+      // answer at all, or the audio failing on its way to storage.
+      const failed = (step: "create" | "renew" | "storage", status?: number) => {
+        const offline = isOffline();
+        sendClientReport({ kind: "upload_failed", step, offline, status, recordingId: take.recordingId ?? undefined, seconds: take.seconds });
+        const message = offline
+          ? OFFLINE.upload
+          : step === "storage"
+            ? "The upload didn't go through. Your recording is safe on this phone. Try the upload again."
+            : "We couldn't reach Last Row. Your recording is safe on this phone. Try the upload again.";
+        setStage({ name: "upload_failed", take, message });
+      };
       let id = take.recordingId;
       let path: string;
       let token: string;
       if (!id) {
         const created = await postJson("/api/recordings", { mimeType: take.mimeType }).catch(() => null);
-        if (!created) return setStage({ name: "upload_failed", take, message: "No connection. Your recording is safe on this phone." });
+        if (!created) return failed("create");
         if (created.status === 429) return setStage({ name: "limit", message: created.data.message });
         if (created.status === 403 && created.data.error === "no_consent") return router.push("/welcome");
         if (created.status === 401) return setStage({ name: "upload_failed", take, message: "Please log in again, then come back here. Your recording is safe on this phone." });
@@ -156,13 +170,14 @@ export function HomeRecorder({
         take = await rekeyPending(take, id);
       } else {
         const renewed = await postJson(`/api/recordings/${id}/upload-url`).catch(() => null);
-        if (!renewed) return setStage({ name: "upload_failed", take, message: "No connection. Your recording is safe on this phone." });
+        if (!renewed) return failed("renew");
         if (renewed.status === 409) {
           // Already uploaded earlier (the confirmation just got lost).
           await deletePending(take.key);
           return leaveFor(`/recordings/${id}`);
         }
-        if (renewed.status !== 200) return setStage({ name: "upload_failed", take, message: "Upload failed. Your recording is safe on this phone." });
+        if (renewed.status !== 200)
+          return setStage({ name: "upload_failed", take, message: renewed.data.message ?? "Upload failed. Your recording is safe on this phone." });
         path = renewed.data.path;
         token = renewed.data.token;
       }
@@ -172,7 +187,10 @@ export function HomeRecorder({
         .storage.from(BUCKET)
         .uploadToSignedUrl(path, token, take.blob, { contentType: contentTypeFor(ext) })
         .catch((e: unknown) => ({ error: e }));
-      if (up.error) return setStage({ name: "upload_failed", take, message: "Upload failed. Your recording is safe on this phone." });
+      if (up.error) {
+        const status = Number((up.error as { status?: unknown; statusCode?: unknown }).status ?? (up.error as { statusCode?: unknown }).statusCode);
+        return failed("storage", Number.isFinite(status) && status > 0 ? status : undefined);
+      }
 
       await deletePending(take.key);
       leaveFor(`/recordings/${id}`); // that page starts the processing

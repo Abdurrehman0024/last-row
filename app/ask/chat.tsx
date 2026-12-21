@@ -13,6 +13,8 @@ import { Notice } from "@/components/notice";
 import { Dots } from "@/components/waiting";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { OFFLINE } from "@/lib/failures";
+import { isOffline, sendClientReport } from "@/lib/client-report";
 import { Label } from "@/components/ui/label";
 
 type Message = {
@@ -60,6 +62,8 @@ export function Chat({ initial, initialLeft }: { initial: Message[]; initialLeft
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<string | null>(null); // the question being answered
   const [error, setError] = useState<string | null>(null);
+  // The question that failed for a reason that usually passes (busy, slow, no connection): "Ask again" resends it.
+  const [retry, setRetry] = useState<{ q: string; mode: Mode | null } | null>(null);
   const [announce, setAnnounce] = useState("");
   const scroller = useRef<HTMLElement>(null);
   const nearBottom = useRef(true);
@@ -97,6 +101,7 @@ export function Chat({ initial, initialLeft }: { initial: Message[]; initialLeft
       const q = question.trim();
       if (pending || done || (!q && !mode)) return;
       setError(null);
+      setRetry(null);
       setDraft("");
       followNext.current = "bottom";
       setPending(q || MODE_LABELS[mode!]);
@@ -135,10 +140,16 @@ export function Chat({ initial, initialLeft }: { initial: Message[]; initialLeft
         }
         else if (status === 403 && data.error === "no_consent") router.push("/welcome");
         else if (status === 401 || data.error === "not_logged_in") setError("Please log in again to keep asking.");
-        else setError(typeof data.message === "string" ? data.message : "Something went wrong on our side. Please try again.");
+        else {
+          setError(typeof data.message === "string" ? data.message : "Something went wrong on our side. Please try again.");
+          if (data.retryable === true || status >= 500) setRetry({ q, mode });
+        }
       } catch {
+        const offline = isOffline();
+        sendClientReport({ kind: "chat_unreachable", offline });
         setDraft(q);
-        setError("We couldn't reach Last Row. Check your connection and try again.");
+        setError(offline ? OFFLINE.chat : "We couldn't reach Last Row. Check your connection and ask again.");
+        setRetry({ q, mode });
       } finally {
         setPending(null);
       }
@@ -158,6 +169,7 @@ export function Chat({ initial, initialLeft }: { initial: Message[]; initialLeft
       if (!res.ok || res.redirected) throw new Error();
     } catch {
       setMessages((m) => m.map((x) => (x.id === id ? { ...x, helpful: current } : x)));
+      setRetry(null);
       setError("We couldn't save that. Please try again.");
     }
   };
@@ -249,7 +261,16 @@ export function Chat({ initial, initialLeft }: { initial: Message[]; initialLeft
         {busy ? "Thinking" : announce}
       </p>
 
-      {error ? <Notice>{error}</Notice> : null}
+      {error ? (
+        <div className="flex flex-col gap-2">
+          <Notice>{error}</Notice>
+          {retry && !busy && (
+            <Button type="button" variant="outline" size="sm" onClick={() => send(retry.q, retry.mode)}>
+              Ask again
+            </Button>
+          )}
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-2 gap-2">
         {MODES.map((mode) => (

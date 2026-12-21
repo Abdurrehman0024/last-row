@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { ensureStudentRow } from "@/lib/supabase/admin";
 import { parseWelcome, type WelcomeErrors } from "@/lib/welcome";
+import { failureMessage, isAuthTrouble } from "@/lib/failures";
 
 export type WelcomeState = { errors?: WelcomeErrors; message?: string; job?: string; days?: number[] };
 
@@ -11,8 +12,11 @@ export type WelcomeState = { errors?: WelcomeErrors; message?: string; job?: str
 // student (session client). Column grants let a student change only these settings.
 export async function saveWelcome(_prev: WelcomeState, form: FormData): Promise<WelcomeState> {
   const supabase = await createClient();
-  const { data } = await supabase.auth.getUser();
+  const { data, error: authError } = await supabase.auth.getUser();
   const user = data.user;
+  // Supabase unreachable is not "signed out": keep what they typed and ask them to try again.
+  if (!user && authError && isAuthTrouble(authError))
+    return { message: failureMessage("down", "general"), job: String(form.get("job") ?? ""), days: form.getAll("days").map(Number) };
   if (!user) redirect("/login");
 
   const parsed = parseWelcome({

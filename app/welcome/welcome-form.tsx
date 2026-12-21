@@ -8,25 +8,10 @@ import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Notice } from "@/components/notice";
 import { JOB_MAX, PRACTICE_DAY_COUNT, WEEK } from "@/lib/welcome";
+import { shake } from "@/lib/ui/shake";
 import { saveWelcome, type WelcomeState } from "./actions";
 
 const err = "text-[15px] leading-snug font-semibold text-text";
-
-/** One small side-to-side shake on the field that needs attention. Skipped with reduced motion; no layout change. */
-function shake(el: Element | null | undefined) {
-  if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  el.animate(
-    [
-      { transform: "translateX(0)" },
-      { transform: "translateX(-6px)" },
-      { transform: "translateX(6px)" },
-      { transform: "translateX(-4px)" },
-      { transform: "translateX(4px)" },
-      { transform: "translateX(0)" },
-    ],
-    { duration: 380, easing: "ease-out" },
-  );
-}
 
 export function WelcomeForm({ job, days: initialDays }: { job: string; days: number[] }) {
   const [state, action, pending] = useActionState<WelcomeState, FormData>(saveWelcome, {});

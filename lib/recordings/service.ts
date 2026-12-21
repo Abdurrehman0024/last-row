@@ -7,6 +7,8 @@ import { coach } from "../engine";
 import { transcribe as realTranscribe } from "../engine/transcribe";
 import type { AskJson, Check, Transcript } from "../engine/types";
 import { askJson as realAskJson } from "../llm";
+import { RECORDING_FAILED, SERVICE_NAMES, describeFailure, failureCode, type Failure, type Service } from "../failures";
+import { report as realReport, type Area, type Report } from "../log";
 import {
   BUCKET,
   DAILY_LIMIT,
@@ -136,8 +138,21 @@ export type ProcessDeps = {
   db: SupabaseClient;
   transcribe?: (audio: Blob) => Promise<Transcript>;
   askJson?: AskJson;
+  /** One plain-words line per failure (scripts and tests read it). Events also go to `report`. */
   log?: (line: string) => void;
+  /** The event log (lib/log.ts). Default: the console and the app_events table. */
+  report?: Report;
+  /** Time budget for the whole job. Default PROCESS_BUDGET_MS. */
+  budgetMs?: number;
 };
+
+/**
+ * The whole job (download, transcribe, coach, save) must end inside this budget. The process route
+ * may run 120 s; past that the platform kills it mid-step and the row would sit in "processing"
+ * for 3 minutes. At 100 s we stop waiting, mark it failed with a clear reason, and the student can
+ * try again at once. The work still running can't write afterwards: every write checks the claim.
+ */
+export const PROCESS_BUDGET_MS = 100_000;
 
 class StepError extends Error {
   constructor(public code: string, cause: unknown) {
@@ -145,19 +160,41 @@ class StepError extends Error {
     this.cause = cause;
   }
 }
-async function step<T>(code: string, run: () => Promise<T>): Promise<T> {
-  try {
-    return await run();
-  } catch (e) {
-    throw e instanceof StepError ? e : new StepError(code, e);
-  }
-}
 
-// Short, safe description for the server log: never the student's speech, never a key.
-function safeCause(e: unknown): string {
-  const err = e as { statusCode?: number; status?: number; name?: string; code?: string };
-  const status = err?.statusCode ?? err?.status;
-  return [err?.name, err?.code, status ? `http ${status}` : ""].filter(Boolean).join(" ");
+// The steps, in order: which service each one talks to, and how the owner's log names it.
+const STEPS: Record<string, { service: Service; label: string }> = {
+  student_failed: { service: "database", label: "loading the student" },
+  download_failed: { service: "storage", label: "downloading the audio" },
+  transcribe_failed: { service: "speech", label: "transcribing the audio" },
+  coach_failed: { service: "ai", label: "writing the feedback" },
+  save_failed: { service: "database", label: "saving the feedback" },
+  state_changed: { service: "app", label: "saving the feedback" },
+  too_slow: { service: "app", label: "the whole job" },
+  unexpected: { service: "app", label: "an unknown step" },
+};
+
+/** Why a step failed, in plain words. */
+function stepFailure(code: string, cause: unknown, waitingOn: string, budgetMs: number): Failure {
+  if (code === "state_changed")
+    return {
+      kind: "bug",
+      service: "app",
+      retryable: true,
+      why: "The student's progress changed while this recording was processed (another recording finished first), so nothing was saved. Try again works it out from the new progress.",
+      tech: { name: "StateChanged" },
+    };
+  if (code === "too_slow") {
+    const svc = STEPS[waitingOn]?.service ?? "app";
+    return {
+      kind: "timeout",
+      service: svc,
+      retryable: true,
+      why: `The job ran past its ${Math.round(budgetMs / 1000)} s budget and was stopped while ${STEPS[waitingOn]?.label ?? "working"} (waiting on ${SERVICE_NAMES[svc]}).`,
+      tech: { name: "Deadline" },
+    };
+  }
+  // The coach step talks to OpenAI, but a bug in our own engine code fails there too.
+  return describeFailure(cause, code === "coach_failed" ? undefined : STEPS[code]?.service);
 }
 
 /** Step 11: claim, transcribe, coach, save — the same coach() the terminal uses. */
@@ -165,7 +202,8 @@ export async function processRecording(deps: ProcessDeps, studentId: string, id:
   const { db } = deps;
   const transcribe = deps.transcribe ?? realTranscribe;
   const ask = deps.askJson ?? realAskJson;
-  const log = deps.log ?? ((line: string) => console.error(line));
+  const report = deps.report ?? realReport;
+  const budgetMs = deps.budgetMs ?? PROCESS_BUDGET_MS;
 
   // 1. Ownership and audio. Another student's id looks exactly like a missing one.
   const row = await getRecording(db, id);
@@ -185,7 +223,7 @@ export async function processRecording(deps: ProcessDeps, studentId: string, id:
     return { status: 409, body: { error: "not_claimed", status: now?.status ?? row.status } };
   }
   const claimedAt = claimed.processing_started_at!;
-  // Writes only while the claim is still ours (nobody re-claimed it after 3 minutes).
+  // Writes only while the claim is still ours (nobody re-claimed it, and the budget didn't run out).
   const updateIfOurs = (values: Record<string, unknown>) =>
     db
       .from("recordings")
@@ -195,7 +233,20 @@ export async function processRecording(deps: ProcessDeps, studentId: string, id:
       .eq("processing_started_at", claimedAt)
       .select("id");
 
-  try {
+  // The step running now, so a deadline can say what it was waiting on.
+  let current = "student_failed";
+  const step = async <T>(code: string, run: () => Promise<T>): Promise<T> => {
+    current = code;
+    try {
+      return await run();
+    } catch (e) {
+      throw e instanceof StepError ? e : new StepError(code, e);
+    }
+  };
+  // Fallback notes from the engine ("[feedback] The feedback writer missed ..."), reported after the job.
+  const notes: string[] = [];
+
+  const job = async (): Promise<Reply> => {
     // 3. Audio → words → the engine, from the student's current fix.
     const student = await step("student_failed", async () => {
       const s = await getStudent(db, studentId);
@@ -209,12 +260,13 @@ export async function processRecording(deps: ProcessDeps, studentId: string, id:
     });
     const transcript = await step("transcribe_failed", () => transcribe(audio));
     const state = { currentFix: student.current_fix, timesLanded: student.times_landed };
-    const result = await step("coach_failed", () => coach(transcript, state, ask));
+    const result = await step("coach_failed", () => coach(transcript, state, ask, { log: (line) => notes.push(line) }));
     const words = transcript.words;
     const seconds = words.length ? Number((words.at(-1)!.end - words[0].start).toFixed(1)) : 0;
 
     // 5a. Unusable audio: ask for a retake, progress untouched.
     if (result.status === "needs_retake") {
+      current = "save_failed";
       const upd = await updateIfOurs({ status: "needs_retake", error: result.reason, seconds, transcript });
       if (upd.error) throw new StepError("save_failed", upd.error);
       if (!upd.data?.length) return { status: 409, body: { error: "not_claimed", status: "processing" } };
@@ -222,6 +274,7 @@ export async function processRecording(deps: ProcessDeps, studentId: string, id:
     }
 
     // 4. Result and progress together, in one transaction (finish_recording in SQL).
+    current = "save_failed";
     const fin = await db.rpc("finish_recording", {
       p_id: id,
       p_student: studentId,
@@ -239,12 +292,53 @@ export async function processRecording(deps: ProcessDeps, studentId: string, id:
     if (fin.data === "not_claimed") return { status: 409, body: { error: "not_claimed", status: "processing" } };
     if (fin.data === "state_changed") throw new StepError("state_changed", null);
     return { status: 200, body: { status: "done", fix: result.next.currentFix } };
+  };
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const running = job();
+  running.catch(() => {}); // if the budget wins, a late failure of the abandoned job is not an unhandled rejection
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new StepError("too_slow", null)), budgetMs);
+  });
+
+  try {
+    const done = await Promise.race([running, deadline]);
+    await reportNotes(report, notes, studentId, id);
+    return done;
   } catch (e) {
-    // 5b. Any error: failed, with a short code. The audio stays in storage for a retry.
+    // 5b. Any error: failed, with "<step>:<kind>" so the screen can say what happened. The audio stays for a retry.
     const code = e instanceof StepError ? e.code : "unexpected";
-    log(`[process] recording=${id} failed: ${code}${e instanceof StepError && e.cause ? ` (${safeCause(e.cause)})` : ""}`);
-    await updateIfOurs({ status: "failed", error: code });
-    return { status: 500, body: { status: "failed", error: code } };
+    const failure = stepFailure(code, e instanceof StepError ? e.cause : e, current, budgetMs);
+    const shown = RECORDING_FAILED[failure.kind];
+    const message =
+      `Feedback failed while ${STEPS[code]?.label ?? "working"}. ${failure.why} ` +
+      `The student saw "${shown.title}" with a Try again button${failure.retryable ? ", and the screen tries once more by itself" : ""}. Their audio is safe in storage.`;
+    deps.log?.(`[process] recording=${id} failed: ${code} (${failure.kind}). ${failure.why}`);
+    // Never let this write stop the event below from being logged (the database may be the failure).
+    await Promise.resolve(updateIfOurs({ status: "failed", error: failureCode(code, failure.kind) })).catch(() => {});
+    await report({
+      level: "error",
+      area: "recording",
+      message,
+      kind: failure.kind,
+      service: failure.service,
+      studentId,
+      recordingId: id,
+      details: { step: code, ...failure.tech },
+    });
+    await reportNotes(report, notes, studentId, id);
+    return { status: 500, body: { status: "failed", error: failureCode(code, failure.kind), kind: failure.kind } };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The engine's fallback notes, one warning each: "[feedback] ..." or "[guardrails] ...". */
+async function reportNotes(report: Report, notes: string[], studentId: string, recordingId: string) {
+  for (const line of notes) {
+    const m = line.match(/^\[(\w+)\]\s*([\s\S]*)$/);
+    const area: Area = m?.[1] === "guardrails" ? "guardrails" : "feedback";
+    await report({ level: "warn", area, message: m ? m[2] : line, studentId, recordingId });
   }
 }
 

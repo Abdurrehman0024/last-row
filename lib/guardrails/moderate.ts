@@ -64,7 +64,7 @@ export async function screen(
     return assess(await moderate(opts.bySentence ? sentenceChunks(text) : text));
   } catch (e) {
     const code = errorCode(e);
-    log(`[guardrails] moderation unavailable (${code}); continuing without it`);
+    log(`[guardrails] The safety check (OpenAI moderation) did not answer (${code}), so this text went on unchecked. The model's own safety rules still applied.`);
     return { kind: "none", categories: [], error: code };
   }
 }

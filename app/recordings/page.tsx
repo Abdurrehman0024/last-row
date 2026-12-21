@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/page-header";
 import { PlayRecording } from "@/components/play-recording";
 import { DeleteRecordings } from "@/components/delete-recordings";
 import { createClient } from "@/lib/supabase/server";
+import { isAuthTrouble } from "@/lib/failures";
 import { createAdminClient, ensureStudentRow } from "@/lib/supabase/admin";
 import { firstVsLatest, formatWhen, listRecordings, statusLabel, type LibraryRow } from "@/lib/recordings/library";
 import { forThisTopic } from "@/lib/home";
@@ -36,7 +37,9 @@ async function Recordings() {
   // Per-request: the auth check reads the clock, which can't happen while prerendering.
   await connection();
   const supabase = await createClient();
-  const { data } = await supabase.auth.getUser();
+  const { data, error: authError } = await supabase.auth.getUser();
+  // Supabase unreachable is not "signed out": show "This page didn't load" (Try again), not the login screen.
+  if (authError && isAuthTrouble(authError)) throw authError;
   const user = data.user;
   if (!user) redirect("/login");
 
