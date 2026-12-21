@@ -1,31 +1,24 @@
 import { Suspense } from "react";
-import { Brand, Screen } from "@/components/screen";
+import { Screen } from "@/components/screen";
 import { Notice } from "@/components/notice";
-import { noDashes } from "@/lib/ui/plain-text";
-import { LoginForm } from "./login-form";
+import { AuthHeader } from "@/components/auth-header";
+import { AuthForm } from "./auth-form";
 
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <Screen>
-      <header className="flex flex-col gap-2.5">
-        <Brand />
-        <h1 className="text-[34px] leading-[1.12] font-semibold">Speak so the last row hears you.</h1>
-        <p className="text-base leading-normal text-muted">Log in with your email. We&apos;ll send you a link, no password needed.</p>
-      </header>
+      <AuthHeader title="Speak so the last row hears you." lede="Log in to keep practising." />
       <Suspense>
-        <LoginError searchParams={searchParams} />
+        <LinkError searchParams={searchParams} />
       </Suspense>
-      <LoginForm />
+      <AuthForm mode="login" />
     </Screen>
   );
 }
 
-async function LoginError({ searchParams }: Pick<PageProps<"/login">, "searchParams">) {
+// /auth/confirm sends a failed password reset link back here with ?error=.
+async function LinkError({ searchParams }: Pick<PageProps<"/login">, "searchParams">) {
   const { error } = await searchParams;
   if (typeof error !== "string") return null;
-  return (
-    <Notice>
-      That login link didn&apos;t work ({noDashes(error)}). Please ask for a new one below.
-    </Notice>
-  );
+  return <Notice>That link didn&apos;t work or has expired. Tap Forgot password? to get a new one.</Notice>;
 }

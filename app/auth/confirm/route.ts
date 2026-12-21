@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { ensureStudentRow } from "@/lib/supabase/admin";
 
-// Completes a magic-link login. Supports both shapes Supabase can send:
+// Completes an emailed link (today: the password reset link, next=/reset-password). Supports both shapes Supabase can send:
 //  - ?code=...                 (PKCE, the default email template)
 //  - ?token_hash=...&type=...  (if the email template is changed to link here directly)
 export async function GET(request: NextRequest) {
