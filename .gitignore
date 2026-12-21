@@ -45,3 +45,6 @@ samples/
 
 # raw lecture transcript: contains participants' names and emails (never commit)
 private/
+
+# Claude memory notes (contain personal details, never commit)
+.claude/
