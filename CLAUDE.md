@@ -50,23 +50,43 @@ Owner: Abdur Rehman (GitHub Abdurrehman0024, repo last-row, branch main).
   transcripts (sentence by sentence), answers and feedback with tuned thresholds; 120-word answers.
 - Recording: one tap on Home starts recording in place (like a phone voice recorder); /record redirects
   to /home. Takes are kept in IndexedDB until the upload succeeds.
+- Accounts (2026-12-22): email + password, no magic link. /signup creates the account already
+  confirmed (secret key, no confirmation email, owner's choice) and signs in → /welcome. /login,
+  /forgot-password (reset email, same answer for unknown emails) → /auth/confirm → /reset-password.
+  Checks and calm error wording in lib/auth.ts; actions in app/login/actions.ts.
 - Welcome: no pre-selected practice days.
 - Lecture clips ("Hear Waqas do it"): audio only, cut from the lecture video, verified, stored in the
   private Supabase bucket "clips"; manifest content/clips.json. Video time = transcript time - 916 s.
+  Shown on the feedback screen under "What Waqas teaches": lib/clips.ts picks the primary clip for
+  the fix (code, no model); GET /api/clips/[id]/audio gives a 10 min signed URL, students only,
+  only those 3 clips (vocal variety stays hidden).
   Welcome greeting from Waqas: skipped for now.
 - Step 8 gate items deferred by the owner: recordings from two other people (one strong accent),
   noise sample, Waqas's approval.
+- Failures and fallbacks: lib/failures.ts turns any error into a kind (busy, down, timeout, setup,
+  bug), a plain sentence for the owner and a calm message for the student. recordings.error holds
+  "<step>:<kind>" ("transcribe_failed:busy"); the feedback screen words it by kind and retries once
+  by itself (15 to 30 s) for busy/down/timeout. processRecording has a 100 s budget (route max 120 s);
+  ElevenLabs is set to 45 s per try with one retry (its default was 240 s). Pages that crash show
+  app/error.tsx (Try again, Back to today).
+- Event log: lib/log.ts report() writes plain-words events (failures, writer/answer fallbacks, safety
+  check outages, phone-side upload/connection problems via POST /api/log, page crashes via
+  instrumentation.ts) to the console and the app_events table. Never speech, questions, answers or
+  keys: provider error messages are never copied (they can echo a key). Self-harm routing is
+  deliberately NOT logged (sensitive). report() never throws.
 
 ## Where things live
 - lib/engine/: transcribe, measure, judge, decide, write, quotes, index (coach()). The core.
 - lib/assistant/: lecture cards loader + ask() (teaching assistant). lib/chat/: chat API service.
 - lib/guardrails/: policy, classify, moderate. lib/recordings/: service, rules, library, recorder-ui.
 - lib/supabase/: client (publishable key), server (cookies), admin (secret key, server-only).
-- app/: login, auth/confirm, welcome, home (+ recorder.tsx), recordings (list + [id] feedback), ask, api/*.
+- app/: login (+ signup, forgot-password, reset-password), auth/confirm, welcome, home (+ recorder.tsx), recordings (list + [id] feedback), ask, api/*.
 - components/: screen, record-button, spotlight, waiting, week-dots, notice, ui/* (shadcn-style).
 - content/: cards.md (18 lecture cards), rules.md, topics.json, clips.json, support.json,
   assistant-questions.json, redteam.json.
 - supabase/schema.sql + supabase/migrations/002_process_recording.sql (both already applied).
+  supabase/migrations/003_app_events.sql (applied 2026-12-21; checked: server writes and reads,
+  students and signed-out visitors are refused).
 - NOT in git (copy by hand between machines): .env.local, samples/ (5 test recordings + cached
   transcripts), private/lecture/ (full transcript with participant names, notes, the lecture video,
   clips). private/ contains personal data: never copy names or personal stories into content/.
@@ -88,17 +108,21 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY.
 - AI evaluation (cost a little): scripts/judge.ts --runs 3, scripts/write.ts --runs 3,
   scripts/ask.ts --set content/assistant-questions.json, scripts/redteam.ts.
 - Engine on one file: `npm run engine -- samples/1.m4a`. Measurements: scripts/measure.ts.
+- Event log: `npx tsx --env-file=.env.local scripts/logs.ts [--hours=24] [--level=error] [--area=recording] [--tests]`.
+  Check-script users carry app_metadata.test; their events are saved with details.test and hidden
+  unless --tests is given.
+- Node 22+ is preferred: @supabase/supabase-js fails on Node 20 ("native WebSocket not found").
+  On Node 20, prefix commands with `NODE_OPTIONS=--experimental-websocket`.
 
 ## Next.js 16 and platform quirks
 - proxy.ts replaces middleware. next.config.ts has cacheComponents: true: request data and clock reads
   go inside <Suspense>, and per-request server components call `await connection()` first.
 - Previously visited routes keep client state (React Activity): reset UI state on return.
 - Windows Smart App Control can block Next's compiler ("Application Control policy"): turn it off.
-- Supabase free plan locks email templates; magic links must be opened in the same browser (copy and
-  paste the link) until custom SMTP is set up.
+- Supabase free plan locks email templates; password reset links must be opened in the same browser
+  (copy and paste the link) until custom SMTP is set up.
 
 ## Open items
-- "Hear Waqas do it" player on the feedback screen (clips are ready; slot reserved in status.tsx).
 - Count deleted recordings toward the daily limit of 3 (delete currently frees a slot).
 - Custom SMTP (email service + domain), then the reminder job (lib/reminders.ts logic exists).
 - Consent text promises reminder emails: build them before the beta or soften the wording.
