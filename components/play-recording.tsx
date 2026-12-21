@@ -7,11 +7,24 @@ import { cn } from "@/lib/utils";
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /**
- * Play one of the student's own recordings. The audio URL is asked for on the first tap
- * (GET /api/recordings/<id>/audio, owner only) and lives 10 minutes; an expired one is
- * fetched again once. Nothing loads until the tap.
+ * Play one of the student's own recordings, or a lecture clip (`endpoint`). The audio URL is
+ * asked for on the first tap (GET /api/recordings/<id>/audio, owner only, or the endpoint given)
+ * and lives 10 minutes; an expired one is fetched again once. Nothing loads until the tap.
  */
-export function PlayRecording({ id, label, tone = "default", className }: { id: string; label: string; tone?: "default" | "lit"; className?: string }) {
+export function PlayRecording({
+  id,
+  label,
+  tone = "default",
+  className,
+  endpoint,
+}: {
+  id: string;
+  label: string;
+  tone?: "default" | "lit";
+  className?: string;
+  /** Where to ask for the signed URL. Default: the student's own recording. */
+  endpoint?: string;
+}) {
   const audio = useRef<HTMLAudioElement>(null);
   const [state, setState] = useState<"idle" | "loading" | "playing" | "paused" | "error">("idle");
   const [time, setTime] = useState(0);
@@ -24,7 +37,7 @@ export function PlayRecording({ id, label, tone = "default", className }: { id: 
   }, []);
 
   async function load(): Promise<boolean> {
-    const res = await fetch(`/api/recordings/${id}/audio`, { cache: "no-store" }).catch(() => null);
+    const res = await fetch(endpoint ?? `/api/recordings/${id}/audio`, { cache: "no-store" }).catch(() => null);
     const body = (await res?.json().catch(() => null)) as { url?: string } | null;
     if (!res?.ok || !body?.url || !audio.current) return false;
     audio.current.src = body.url;

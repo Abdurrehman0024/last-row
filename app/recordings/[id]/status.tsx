@@ -12,7 +12,10 @@ import { Button } from "@/components/ui/button";
 import { WAIT, WaitScreen, Waiting } from "@/components/waiting";
 import { PlayRecording } from "@/components/play-recording";
 import { DeleteRecordings } from "@/components/delete-recordings";
-import { fixKey, type Teachings } from "@/lib/assistant/teach";
+import { fixKey, type FixKey, type Teachings } from "@/lib/assistant/teach";
+import type { ClipInfo } from "@/lib/clips";
+import { RECORDING_FAILED, failureKindOf, isRetryable } from "@/lib/failures";
+import { isOffline, sendClientReport } from "@/lib/client-report";
 
 type Row = {
   id: string;
@@ -57,8 +60,8 @@ function Said({ text }: { text: string }) {
  * "What Waqas teaches": one or two of his own lines from the lecture for the fix just given,
  * each with its lecture time. Quiet on purpose: the fix above is the one thing to act on.
  */
-function Teaches({ quotes }: { quotes: Teachings[keyof Teachings] }) {
-  if (!quotes.length) return null;
+function Teaches({ quotes, clip }: { quotes: Teachings[keyof Teachings]; clip: ClipInfo | null }) {
+  if (!quotes.length && !clip) return null;
   return (
     <section aria-labelledby="teaches" className="flex flex-col gap-3 border-t border-lit-line pt-5">
       <h2 id="teaches" className="eyebrow font-semibold tracking-[0.1em] text-lit-muted">
@@ -74,7 +77,23 @@ function Teaches({ quotes }: { quotes: Teachings[keyof Teachings] }) {
           )}
         </figure>
       ))}
-      {/* Slot: the "Hear Waqas do it" clip goes here once his audio clips exist. Nothing renders until then. */}
+      {clip && (
+        <div className="flex flex-col gap-2">
+          <p className="text-[15px] font-semibold">Hear Waqas do it</p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <PlayRecording
+              id={clip.id}
+              endpoint={`/api/clips/${clip.id}/audio`}
+              label={`Play Waqas: ${clip.title}`}
+              tone="lit"
+            />
+            <span className="text-sm text-lit-muted">
+              Lecture, <span className="tabular-nums">{clip.lectureTime}</span>
+              <span className="tabular-nums"> · {clip.seconds} s</span>
+            </span>
+          </div>
+        </div>
+      )}
       <Link
         href="/ask"
         className="-mx-2 flex min-h-11 items-center self-start rounded-full px-2 text-[15px] font-semibold text-lit-text underline underline-offset-4 hover:text-lit-muted"
@@ -94,10 +113,12 @@ const ANNOUNCE: Record<Status, string> = {
   failed: "Something went wrong on our side. Your recording is safe.",
 };
 
-export function RecordingStatus({ id, teach }: { id: string; teach: Teachings }) {
+export function RecordingStatus({ id, teach, clips }: { id: string; teach: Teachings; clips: Record<FixKey, ClipInfo | null> }) {
   const [row, setRow] = useState<Row | null | undefined>(undefined);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The server answered with its own trouble before it could start (the row did not change).
+  const [serverTrouble, setServerTrouble] = useState(false);
   const autoStarted = useRef(false);
 
   // Row Level Security lets a student read only their own recordings.
@@ -110,14 +131,21 @@ export function RecordingStatus({ id, teach }: { id: string; teach: Teachings })
   const process = useCallback(async () => {
     setBusy(true);
     setNotice(null);
+    setServerTrouble(false);
     setRow((r) => (r ? { ...r, status: "processing", processing_started_at: new Date().toISOString() } : r));
     try {
       const res = await fetch(`/api/recordings/${id}/process`, { method: "POST" });
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      const body = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
       if (body.error === "no_audio")
         setNotice("Your recording didn't finish uploading. Open Home on the phone you used to upload it again.");
+      else if (body.error === "server_error" && body.message) {
+        // Couldn't even start (for example the database was busy): say so, and offer Try again.
+        setNotice(body.message);
+        setServerTrouble(true);
+      }
     } catch {
       // Lost connection while waiting: the server keeps going; polling picks up the result.
+      sendClientReport({ kind: "feedback_unreachable", recordingId: id, offline: isOffline() });
     } finally {
       setBusy(false);
       await load();
@@ -142,10 +170,45 @@ export function RecordingStatus({ id, teach }: { id: string; teach: Teachings })
     return () => clearInterval(t);
   }, [row?.status, load]);
 
-  return <View row={row} notice={notice} busy={busy} onRetry={process} teach={teach} />;
+  // A busy, broken or slow service usually recovers within a minute: try once more by ourselves,
+  // after 15 to 30 seconds (random, so a crowd that failed together doesn't come back together).
+  // Once per visit; Try again is always there, and tapping it cancels the countdown.
+  const autoRetried = useRef(false);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const retryable = row?.status === "failed" && isRetryable(failureKindOf(row.error));
+  useEffect(() => {
+    if (!retryable || busy || autoRetried.current) return;
+    autoRetried.current = true;
+    let left = 15 + Math.floor(Math.random() * 16);
+    setCountdown(left);
+    const t = setInterval(() => {
+      left -= 1;
+      if (left > 0) return setCountdown(left);
+      clearInterval(t);
+      setCountdown(null);
+      process();
+    }, 1000);
+    return () => {
+      clearInterval(t);
+      setCountdown(null);
+    };
+  }, [retryable, busy, process]);
+
+  return <View row={row} notice={notice} busy={busy} serverTrouble={serverTrouble} countdown={countdown} onRetry={process} teach={teach} clips={clips} />;
 }
 
-function View({ row, notice, busy, onRetry, teach }: { row: Row | null | undefined; notice: string | null; busy: boolean; onRetry: () => void; teach: Teachings }) {
+type ViewProps = {
+  row: Row | null | undefined;
+  notice: string | null;
+  busy: boolean;
+  serverTrouble: boolean;
+  countdown: number | null;
+  onRetry: () => void;
+  teach: Teachings;
+  clips: Record<FixKey, ClipInfo | null>;
+};
+
+function View({ row, notice, busy, serverTrouble, countdown, onRetry, teach, clips }: ViewProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const shown = useRef<Status | null>(null);
   const status = row?.status ?? null;
@@ -188,7 +251,7 @@ function View({ row, notice, busy, onRetry, teach }: { row: Row | null | undefin
   switch (row.status) {
     case "created":
     case "processing": {
-      const stuck = row.status === "processing" && !busy && canClaim(row, new Date());
+      const stuck = (row.status === "processing" && !busy && canClaim(row, new Date())) || (serverTrouble && !busy);
       return (
         <Screen tone={tone} className="px-8">
           {live}
@@ -201,7 +264,7 @@ function View({ row, notice, busy, onRetry, teach }: { row: Row | null | undefin
             {notice && <Notice>{notice}</Notice>}
             {stuck && (
               <Button variant="outline" size="md" onClick={onRetry}>
-                Taking too long? Try again
+                {serverTrouble ? "Try again" : "Taking too long? Try again"}
               </Button>
             )}
           </Waiting>
@@ -250,7 +313,7 @@ function View({ row, notice, busy, onRetry, teach }: { row: Row | null | undefin
                   <Said text={f.fix} />
                 </p>
               </section>
-              <Teaches quotes={teach[fixKey(row.fix)]} />
+              <Teaches quotes={teach[fixKey(row.fix)]} clip={clips[fixKey(row.fix)]} />
             </>
           ) : (
             <p className="text-[17px] leading-normal">Your feedback is saved, but we couldn&apos;t show it. Reload to try again.</p>
@@ -292,22 +355,25 @@ function View({ row, notice, busy, onRetry, teach }: { row: Row | null | undefin
         </Screen>
       );
     }
-    case "failed":
+    case "failed": {
+      // What went wrong decides the words (lib/failures.ts); the way out is always the same.
+      const words = RECORDING_FAILED[failureKindOf(row.error)];
       return (
         <Screen tone={tone} className="gap-5 px-7">
           {live}
           <p className="eyebrow text-subtle">Your recording</p>
           <div className="flex flex-1 flex-col justify-center gap-4">
             <h1 ref={heading} tabIndex={-1} className={h1}>
-              That&apos;s on us. Your recording is safe.
+              {words.title}
             </h1>
-            <p className="text-[17px] leading-normal text-muted">
-              Something went wrong while we listened. Nothing is lost, so you don&apos;t need to record it again.
-            </p>
+            <p className="text-[17px] leading-normal text-muted">{words.body}</p>
+            {countdown !== null && (
+              <p className="text-[15px] text-subtle tabular-nums">Trying again by itself in {countdown} s.</p>
+            )}
           </div>
           <div className="flex flex-col gap-2">
             <Button onClick={onRetry} loading={busy}>
-              {busy ? "Trying again" : "Try again"}
+              {busy ? "Trying again" : countdown !== null ? "Try again now" : "Try again"}
             </Button>
             <Button variant="ghost" size="sm" asChild>
               <Link href="/home">Back to today</Link>
@@ -316,5 +382,6 @@ function View({ row, notice, busy, onRetry, teach }: { row: Row | null | undefin
           </div>
         </Screen>
       );
+    }
   }
 }
