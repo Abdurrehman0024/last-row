@@ -89,9 +89,9 @@ Owner: Abdur Rehman (GitHub Abdurrehman0024, repo last-row, branch main).
   keys: provider error messages are never copied (they can echo a key). Self-harm routing is
   deliberately NOT logged (sensitive). report() never throws.
 
-- Hosting (2026-12-22): Vercel project "last-row" (account abdurrehman0024, Hobby plan), live at
-  https://last-row-bay.vercel.app. Functions run in bom1 (Mumbai, vercel.json) next to Supabase
-  (ap-south-1). Every push to main deploys to production; other branches get preview URLs. Env vars
+- Hosting (2026-12-22): Vercel project "last-row" (account abdurrehman0024, Hobby plan; Pro planned), live at
+  https://last-row-bay.vercel.app. Functions run in dub1 (Dublin, vercel.json) next to Supabase
+  (eu-west-1, Ireland; moved from bom1 on 2026-12-23 after finding the database is not in Mumbai). Every push to main deploys to production; other branches get preview URLs. Env vars
   (listed below) are set for production and preview. Live checks take --base=https://last-row-bay.vercel.app.
 
 ## Where things live
@@ -106,11 +106,14 @@ Owner: Abdur Rehman (GitHub Abdurrehman0024, repo last-row, branch main).
 - supabase/schema.sql + supabase/migrations/002_process_recording.sql (both already applied).
   supabase/migrations/003_app_events.sql (applied 2026-12-21; checked: server writes and reads,
   students and signed-out visitors are refused).
-  supabase/migrations/004_quiz_and_support.sql (NOT applied yet: run it before deploying this code).
+  supabase/migrations/004_quiz_and_support.sql (applied; checked 2026-12-23).
 - NOT in git (copy by hand between machines): .env.local, samples/ (5 test recordings + cached
   transcripts), private/lecture/ (full transcript with participant names, notes, the lecture video,
   clips). private/ contains personal data: never copy names or personal stories into content/.
   Read the transcript WHOLE when you need it, never section by section.
+
+- Supabase project ljhuvtmxnoevauajfwmm moved to the AiForAll organization (Pro plan) on 2026-12-23.
+  Same URL and keys. The owner's account is Developer there; compute changes need the org Owner.
 
 ## Env var names (.env.local, never print or commit)
 ELEVENLABS_API_KEY, OPENAI_API_KEY, OPENAI_MODEL, NEXT_PUBLIC_SUPABASE_URL,
