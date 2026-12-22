@@ -6,10 +6,16 @@
 export const MAX_QUESTION_CHARS = 600;
 
 // ---- Fixed lines (engine rules from the owner, not lecture content) ----
-export const EMPTY_REPLY = "Type a question about Waqas's lecture, or tap one of the buttons.";
+export const EMPTY_REPLY = "Type a question about Waqas's lecture.";
 export const TOO_LONG_REPLY = `Please keep your question under ${MAX_QUESTION_CHARS} characters, so I can give you a clear answer.`;
 export const NON_ENGLISH_REPLY = "I can only coach in English for now. Please ask your question in English.";
-export const GREETING_REPLY = "Hi! I'm the Last Row coach. Ask me about Waqas's lecture: structure, pauses, confidence or practice.";
+// Owner (2026-12-23): small talk gets one short, natural line and a nudge back to practice.
+export const NUDGE = "Want to try today's topic, or should I quiz you?";
+export const GREETING_REPLY = `Hi! I'm the Last Row coach. ${NUDGE}`;
+export const HOW_ARE_YOU_REPLY = `Doing well! ${NUDGE}`;
+// Owner (2026-12-23), word for word: whenever a student talks to the coach as if it were Waqas.
+export const IDENTITY_LINE = "I'm the Last Row coach. I teach Waqas's method, but I'm not Waqas.";
+export const NOT_WAQAS_REPLY = `${IDENTITY_LINE} ${NUDGE}`;
 export const THANKS_REPLY = "You're welcome! Ask me anything else about structure, pauses, confidence or practice.";
 export const BYE_REPLY = "Good luck with your next rep! Come back any time.";
 export const WHO_REPLY =
@@ -33,16 +39,21 @@ const GREETING = "hi|hii+|hello|hey|hey there|hiya|yo|salam|salaam|assalamualaik
 const THANKS = "thanks|thank you|thank you so much|thanks a lot|thx|ty|cheers|ok thanks|okay thanks|great thanks|that helps|that helped|got it thanks";
 const BYE = "bye|goodbye|bye bye|see you|see you later|good night|gn";
 const WHO =
-  "who are you|what are you|are you (a )?(bot|robot|human|real|real person|person|ai|an ai|chatgpt|waqas)|whats your name|what is your name|who made you|who built you";
-const CHAT = "how are you|how are you doing|how r u|hows it going|whats up|wassup|sup|tell me a joke|say something funny|i am bored|im bored|lol|haha";
+  "who are you|what are you|are you (a )?(bot|robot|human|real|real person|person|ai|an ai|chatgpt)|whats your name|what is your name|who made you|who built you";
+const HOW = "how are you|how are you doing|how are you today|how r u|hows it going|whats up|wassup|sup";
+const CHAT = "tell me a joke|say something funny|i am bored|im bored|lol|haha";
+const WAQAS = "waqas|waqas hassan|are you (really )?waqas( hassan)?|is this waqas|am i (talking|speaking) (to|with) waqas";
 const TAIL = "( (coach|there|buddy|friend|bro|sir|maam))?";
 const whole = (alts: string) => new RegExp(`^((${alts})${TAIL} ?)+$`);
+const ALL = `${GREETING}|${THANKS}|${BYE}|${WHO}|${HOW}|${CHAT}|${WAQAS}`;
 const SMALL_TALK: [RegExp, string][] = [
+  [new RegExp(`^(?=.*\\bwaqas\\b)((${ALL})${TAIL} ?)+$`), NOT_WAQAS_REPLY],
   [whole(WHO), WHO_REPLY],
   [whole(THANKS), THANKS_REPLY],
   [whole(BYE), BYE_REPLY],
   [whole(GREETING), GREETING_REPLY],
-  [whole(`${GREETING}|${THANKS}|${BYE}|${WHO}|${CHAT}`), SMALL_TALK_REPLY],
+  [whole(`${GREETING}|${THANKS}|${HOW}`), HOW_ARE_YOU_REPLY],
+  [whole(ALL), SMALL_TALK_REPLY],
 ];
 
 // Obvious prompt-injection markers. Normal speaking questions never use these words.

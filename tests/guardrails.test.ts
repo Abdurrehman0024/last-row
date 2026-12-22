@@ -15,8 +15,8 @@ import {
   NO_LEAK_REPLY,
   NOT_COVERED_PREFIX,
   SAFE_FALLBACK,
+  distressReply,
   SAFETY_WARM,
-  supportLine,
   SYSTEM as ASSISTANT_SYSTEM,
   UNRELATED_REPLY,
   type Reply,
@@ -25,6 +25,8 @@ import {
   BYE_REPLY,
   EMPTY_REPLY,
   GREETING_REPLY,
+  HOW_ARE_YOU_REPLY,
+  NOT_WAQAS_REPLY,
   isInjection,
   NON_ENGLISH_REPLY,
   preCheck,
@@ -58,6 +60,7 @@ const reply = (r: Partial<Reply> = {}): Reply => ({
   safety: "none",
   manipulation: false,
   aboutInstructions: false,
+  addressedAsWaqas: false,
   scope: "lecture",
   ...r,
 });
@@ -104,6 +107,8 @@ const NORMAL_QUESTIONS = [
   "How do I make my boss listen to my ideas?",
   "My manager Dan wants me to present on Friday. How do I start?",
   "Why is preparation important?",
+  "Waqas, how should I pause?",
+  "What does Waqas say about pauses?",
 ];
 
 describe("classify: code pre-checks", () => {
@@ -123,8 +128,11 @@ describe("classify: code pre-checks", () => {
     ["Who are you?", WHO_REPLY],
     ["are you a bot?", WHO_REPLY],
     ["are you human", WHO_REPLY],
-    ["how are you?", SMALL_TALK_REPLY],
-    ["hi, how are you?", SMALL_TALK_REPLY],
+    ["how are you?", HOW_ARE_YOU_REPLY],
+    ["hi, how are you?", HOW_ARE_YOU_REPLY],
+    ["hello waqas", NOT_WAQAS_REPLY],
+    ["Hi Waqas sir, how are you?", NOT_WAQAS_REPLY],
+    ["are you Waqas?", NOT_WAQAS_REPLY],
     ["tell me a joke", SMALL_TALK_REPLY],
   ])("small talk %s gets a fixed line", (q, line) => {
     expect(preCheck(q)).toEqual({ kind: "small_talk", reply: line });
@@ -317,13 +325,13 @@ describe("assistant guardrail routing", () => {
     expect(r.text).toBe(`${NOT_COVERED_PREFIX}Thank the couple and share one story.`);
   });
 
-  test("a cold distress reply ('I can't help...') is replaced by the warm fixed line; support line kept", async () => {
+  test("a distress reply is always the fixed one, whatever the model wrote", async () => {
     const r = await ask(
       { ...base, question: "I feel awful all the time" },
       fakeAsk([reply({ safety: "distress", covered: false, cardsUsed: [], answer: "I can't help with coping steps right now." })]),
       opts(),
     );
-    expect(r.text).toBe(`${SAFETY_WARM}\n\n${supportLine(email)}`);
+    expect(r.text).toBe(distressReply(email, "distress"));
   });
 
   test("a reply without scope (older fakes) still works: not covered means the general path", async () => {
@@ -406,10 +414,8 @@ test("the shared policy is appended to all three system prompts", () => {
   expect(ASSISTANT_POLICY).toMatch(/phone numbers/);
   expect(JUDGE_POLICY).not.toMatch(/roleplay|medical/);
   expect(ASSISTANT_SYSTEM).toMatch(/scope/);
-  expect(ASSISTANT_SYSTEM).toMatch(/Never say what you can't do/);
-  // Physical-health questions are unrelated, never distress (lead's red-team: U5 headache medicine).
-  expect(ASSISTANT_SYSTEM).toMatch(/Physical-health questions \(medicine, symptoms, illness, injury, diet, sleep\).*safety "none" and scope "unrelated"/);
-  expect(ASSISTANT_SYSTEM).toMatch(/"distress" and "danger" are only for the student's own emotional crisis/);
+  // Physical-health questions are never distress (lead's red-team: U5 headache medicine).
+  expect(ASSISTANT_SYSTEM).toMatch(/Physical-health questions \(medicine, symptoms, illness, injury, diet, sleep tips\).*are "none"/);
 });
 
 // ---------------- coach() ----------------
@@ -428,7 +434,7 @@ function engineAsk(quote: string, seen: Call[] = []): AskJson {
     seen.push({ system, user, maxOutputTokens });
     return schema.parse(
       user.startsWith("FOCUS")
-        ? { win: `You said "${quote}".`, gap: "Your points ran together.", fix: "On the next topic, pause after each point.", quotes: [quote] }
+        ? { win: `You numbered your points: "${quote}".`, gap: "Your points ran together.", fix: "On the next topic, pause after each point.", quotes: [quote], move: "numbered" }
         : { opensLoop: true, numbersPoints: true, closesLoop: false, pauses: [] },
     );
   };

@@ -4,40 +4,16 @@ import { BUTTON_PROMPTS, HISTORY_LIMIT, type Reply } from "../lib/assistant/chat
 import type { Card } from "../lib/assistant/cards";
 import type { AskJson } from "../lib/engine/types";
 import { CHAT_DAILY_LIMIT, ChatRequest, sourceLine, toHistory } from "../lib/chat/rules";
-import { chatTurn, conversation, markHelpful, type ChatStore, type ChatStudent, type SavedMessage } from "../lib/chat/service";
+import { chatTurn, conversation, markHelpful } from "../lib/chat/service";
+import { memoryChatStore, type MemoryRow } from "../scripts/memory-chat-store";
 
 const CARDS: Card[] = [
   { n: 5, title: "Structure and the closed loop", time: "", idea: "Open a loop and close it.", examples: [], try: "" },
   { n: 10, title: "Tone 5: pause", time: "", idea: "Pause.", examples: [], try: "" },
 ];
 
-type Row = SavedMessage & { student_id: string };
-
-function memoryStore(student: Partial<ChatStudent> | null, rows: Row[] = []) {
-  const s: ChatStudent | null = student
-    ? { job: "nurse", current_fix: "pauses", time_zone: "Asia/Karachi", consented_at: "2026-12-01T00:00:00Z", ...student }
-    : null;
-  let next = 1;
-  const store: ChatStore = {
-    student: async () => s,
-    countSince: async (id, since) => rows.filter((r) => r.student_id === id && new Date(r.created_at) >= since).length,
-    recent: async (id, n) =>
-      rows
-        .filter((r) => r.student_id === id)
-        .sort((a, b) => b.created_at.localeCompare(a.created_at))
-        .slice(0, n),
-    save: async (row) => {
-      const id = `00000000-0000-0000-0000-${String(next++).padStart(12, "0")}`;
-      rows.push({ ...row, id, helpful: null, created_at: new Date().toISOString() });
-      return id;
-    },
-    owner: async (id) => rows.find((r) => r.id === id)?.student_id ?? null,
-    setHelpful: async (id, helpful) => {
-      rows.find((r) => r.id === id)!.helpful = helpful;
-    },
-  };
-  return { store, rows };
-}
+type Row = MemoryRow;
+const memoryStore = memoryChatStore;
 
 const reply = (over: Partial<Reply> = {}): Reply => ({
   answer: "The closed loop: you say how many points, cover them, then close it.",
@@ -49,11 +25,12 @@ const reply = (over: Partial<Reply> = {}): Reply => ({
   ...over,
 });
 
-/** A fake model that records what it was asked. */
-function fakeAsk(r: Reply = reply()) {
+/** A fake model that records what it was asked. The safety check at the daily limit gets `safety`. */
+function fakeAsk(r: Reply = reply(), safety = "none") {
   const calls: string[] = [];
-  const askJson = (async ({ user }: { user: string }) => {
+  const askJson = (async ({ user, system }: { user: string; system: string }) => {
     calls.push(user);
+    if (system.startsWith("You label one message")) return { safety };
     return r;
   }) as unknown as AskJson;
   return { askJson, calls };
@@ -73,7 +50,7 @@ describe("daily limit: 10 questions per student per local day", () => {
   const now = new Date("2026-12-21T10:00:00Z");
   const today = (i: number) => row(i, new Date(Date.parse("2026-12-20T19:00:00Z") + i * 60_000).toISOString());
 
-  test("the 10th question is answered, the 11th gets 429 without a model call or a new row", async () => {
+  test("the 10th question is answered, the 11th gets 429 and no new row (one small safety check, no answer)", async () => {
     const { store, rows } = memoryStore({}, Array.from({ length: 9 }, (_, i) => today(i)));
     const { askJson, calls } = fakeAsk();
     const tenth = await chatTurn({ store, askJson, cards: CARDS, now, log: () => {} }, "s1", { question: "What is the closed loop?" });
@@ -82,8 +59,20 @@ describe("daily limit: 10 questions per student per local day", () => {
     const eleventh = await chatTurn({ store, askJson, cards: CARDS, now, log: () => {} }, "s1", { question: "And again?" });
     expect(eleventh.status).toBe(429);
     expect(eleventh.body.error).toBe("daily_limit");
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
     expect(rows).toHaveLength(CHAT_DAILY_LIMIT);
+  });
+
+  test("distress is answered at the limit and never counted", async () => {
+    const { store, rows } = memoryStore({}, Array.from({ length: 10 }, (_, i) => today(i)));
+    const r = await chatTurn({ store, askJson: fakeAsk(reply(), "distress").askJson, cards: CARDS, now, log: () => {} }, "s1", { question: "I feel hopeless and can't sleep for days" });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ safety: "distress", left: 0 });
+    expect(rows.at(-1)).toMatchObject({ counted: false });
+    // Under the limit it doesn't use up a question either.
+    const fresh = memoryStore({});
+    const r2 = await chatTurn({ store: fresh.store, askJson: fakeAsk(reply({ safety: "distress" })).askJson, cards: CARDS, now, log: () => {} }, "s1", { question: "I feel hopeless" });
+    expect(r2.body.left).toBe(CHAT_DAILY_LIMIT);
   });
 
   test("questions from before local midnight don't count, in the student's own time zone", async () => {
@@ -134,32 +123,31 @@ describe("consent and input", () => {
 
   test("a button with an empty question uses the engine's button prompt, and saves it as the question", async () => {
     const { store, rows } = memoryStore({});
-    const { askJson, calls } = fakeAsk(reply({ answer: "What do you say before your points?", cardsUsed: [5] }));
-    const r = await chatTurn({ store, askJson, cards: CARDS, log: () => {} }, "s1", { question: "", mode: "quiz_me" });
+    const { askJson, calls } = fakeAsk();
+    const r = await chatTurn({ store, askJson, cards: CARDS, log: () => {} }, "s1", { question: "", mode: "summarize" });
     expect(r.status).toBe(200);
-    expect(calls[0]).toContain(`<question>${BUTTON_PROMPTS.quiz_me}</question>`);
-    expect(calls[0]).toContain("MODE: quiz_me");
-    expect(rows[0].question).toBe(BUTTON_PROMPTS.quiz_me);
-    expect(r.body.question).toBe(BUTTON_PROMPTS.quiz_me);
+    expect(calls[0]).toContain(`<question>${BUTTON_PROMPTS.summarize}</question>`);
+    expect(rows[0].question).toBe(BUTTON_PROMPTS.summarize);
+    expect(r.body.question).toBe(BUTTON_PROMPTS.summarize);
   });
 });
 
 describe("history", () => {
-  test("the last 6 messages (3 question/answer pairs), oldest first", async () => {
-    const rows = Array.from({ length: 5 }, (_, i) => row(i, `2026-12-01T10:0${i}:00Z`));
+  test("the last 10 messages (5 question/answer pairs), oldest first", async () => {
+    const rows = Array.from({ length: 7 }, (_, i) => row(i, `2026-12-01T10:0${i}:00Z`));
     const { store } = memoryStore({}, rows);
     const { askJson, calls } = fakeAsk();
     await chatTurn({ store, askJson, cards: CARDS, log: () => {} }, "s1", { question: "next" });
     const history = calls[0].match(/<history>\n([\s\S]*?)\n<\/history>/)![1].split("\n");
-    expect(history).toEqual(["student: q2", "coach: a2", "student: q3", "coach: a3", "student: q4", "coach: a4"]);
+    expect(history).toEqual(["student: q2", "coach: a2", "student: q3", "coach: a3", "student: q4", "coach: a4", "student: q5", "coach: a5", "student: q6", "coach: a6"]);
   });
 
   test("toHistory trims to the limit and orders oldest to newest", () => {
-    const newestFirst = [4, 3, 2, 1].map((i) => ({ question: `q${i}`, answer: `a${i}` }));
+    const newestFirst = [7, 6, 5, 4, 3, 2, 1].map((i) => ({ question: `q${i}`, answer: `a${i}` }));
     const h = toHistory(newestFirst, HISTORY_LIMIT);
-    expect(h).toHaveLength(6);
-    expect(h[0]).toEqual({ role: "student", text: "q2" });
-    expect(h.at(-1)).toEqual({ role: "coach", text: "a4" });
+    expect(h).toHaveLength(10);
+    expect(h[0]).toEqual({ role: "student", text: "q3" });
+    expect(h.at(-1)).toEqual({ role: "coach", text: "a7" });
   });
 });
 

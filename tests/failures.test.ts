@@ -218,7 +218,7 @@ const transcript: Transcript = {
 const inventedQuote: AskJson = async ({ user, schema }) =>
   schema.parse(
     user.startsWith("FOCUS")
-      ? { win: 'You said "five reasons".', gap: "g", fix: "On the next topic, f.", quotes: ["five reasons"] }
+      ? { win: 'You took a clear position: "five reasons".', gap: "g", fix: "On the next topic, f.", quotes: ["five reasons"], move: "position" }
       : { opensLoop: true, numbersPoints: false, closesLoop: false, pauses: [] },
   );
 
@@ -301,6 +301,8 @@ describe("chat: a fallback answer leaves a warning", () => {
       countSince: async () => 0,
       recent: async () => [],
       save: async () => "33333333-3333-3333-3333-333333333333",
+      quiz: async () => null,
+      saveQuiz: async () => {},
       owner: async () => null,
       setHelpful: async () => {},
     };

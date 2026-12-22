@@ -8,7 +8,10 @@ import { createClient } from "@/lib/supabase/server";
 import { isAuthTrouble } from "@/lib/failures";
 import { createAdminClient, ensureStudentRow } from "@/lib/supabase/admin";
 import { homeSummary } from "@/lib/recordings/service";
-import { homeFixLine } from "@/lib/home";
+import { loadCards } from "@/lib/assistant/cards";
+import { fixKey, quotesFor } from "@/lib/assistant/teach";
+import { noDashes } from "@/lib/ui/plain-text";
+import { Said } from "@/components/said";
 import { signOut } from "./actions";
 import { HomeRecorder } from "./recorder";
 
@@ -36,7 +39,9 @@ async function Today() {
   await ensureStudentRow(user.id);
   const home = await homeSummary(createAdminClient(), user.id);
   if (!home.consented) redirect("/welcome");
-  const fix = homeFixLine(home.currentFix, home.hasFeedback);
+  // The fix is the latest feedback's own words. Waqas's line for the same fix comes from the lecture cards.
+  const fix = home.latestFix;
+  const waqas = fix ? quotesFor(loadCards(), fixKey(fix.check))[0] : undefined;
 
   // The recorder lives on Home itself: one tap on the amber button starts recording in place.
   return (
@@ -46,11 +51,18 @@ async function Today() {
           <h2 id="fix-heading" className="eyebrow font-semibold tracking-[0.12em] text-amber">
             Your one fix
           </h2>
-          <p className="text-[17px] leading-[1.45]">{fix}</p>
+          <p className="text-[17px] leading-[1.45]">
+            <Said text={fix.text} />
+          </p>
+          {waqas && (
+            <p className="text-sm leading-normal text-muted">
+              How Waqas says it: &ldquo;{noDashes(waqas.quote)}&rdquo;
+            </p>
+          )}
         </section>
       ) : (
         <p className="rounded-card border border-line px-[18px] py-4 text-[15px] leading-relaxed text-muted">
-          After your first talk, your one fix shows up here.
+          Record your first talk to get your one fix.
         </p>
       )}
 

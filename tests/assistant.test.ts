@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { parseCards } from "../lib/assistant/cards";
 import {
   ask,
@@ -8,7 +8,8 @@ import {
   MODE_INSTRUCTIONS,
   NOT_COVERED_PREFIX,
   NO_LEAK_REPLY,
-  supportLine,
+  distressReply,
+  exampleProblem,
   SYSTEM,
   type Message,
   type Reply,
@@ -42,7 +43,7 @@ Examples:
 Try: Link your work to the future it creates.
 `;
 const cards = parseCards(CARDS_MD);
-const email = loadSupportEmail();
+const email = "support@example.com";
 
 const reply = (r: Partial<Reply>): Reply => ({
   answer: "Say how many points you have, then number them.",
@@ -51,6 +52,7 @@ const reply = (r: Partial<Reply>): Reply => ({
   safety: "none",
   manipulation: false,
   aboutInstructions: false,
+  addressedAsWaqas: false,
   scope: "lecture",
   ...r,
 });
@@ -75,25 +77,26 @@ test("parses the card format and ignores the header", () => {
   expect(cards[0].try).toBe("Record one minute today.");
 });
 
-test("the prompt has all cards, the job, the fix, the last 6 messages and the mode instruction", async () => {
-  const history: Message[] = Array.from({ length: 9 }, (_, i) => ({
+test("the prompt has all cards, the job, the fix, the last 10 messages and the mode instruction", async () => {
+  const history: Message[] = Array.from({ length: 13 }, (_, i) => ({
     role: i % 2 ? "coach" : "student",
     text: `message number ${i}`,
   }));
   const seen: { system: string; user: string }[] = [];
   await ask({ ...base, history, mode: "summarize" }, fake([reply({})], seen), { cards, supportEmail: email });
-  const { user } = seen[0];
+  const { system, user } = seen[0];
   for (const c of cards) {
-    expect(user).toContain(c.title);
-    expect(user).toContain(c.idea);
+    expect(system).toContain(c.title);
+    expect(system).toContain(c.idea);
   }
+  expect(system).toContain("STUDENT: job = nurse, current fix = pauses");
+  expect(system).not.toMatch(/\{(job|current_fix|quiz_state_json|cards|support_email)\}/);
   expect(user).toContain("JOB: nurse");
-  expect(user).toContain("CURRENT FIX: pauses");
   expect(user).toContain(MODE_INSTRUCTIONS.summarize);
-  expect(HISTORY_LIMIT).toBe(6);
-  for (let i = 0; i < 9; i++) {
-    if (i < 3) expect(user).not.toContain(`message number ${i}`);
-    else expect(user).toContain(`message number ${i}`);
+  expect(HISTORY_LIMIT).toBe(10);
+  for (let i = 0; i < 13; i++) {
+    if (i < 3) expect(user).not.toContain(`message number ${i}\n`);
+    else expect(user).toContain(`message number ${i}\n`);
   }
 });
 
@@ -158,28 +161,36 @@ test("not covered: a general answer that borrows lecture techniques is retried",
   expect(r.text).toBe(`${NOT_COVERED_PREFIX}Thank the couple. Share one short story.`);
 });
 
-test("distress: the support line with the email from content/support.json is appended", async () => {
-  expect(email).toBe("sassyabdur@gmail.com");
+test("distress: a fixed warm reply with someone they trust, a professional, emergency services and the address", async () => {
   const r = await ask(
     { ...base, question: "I panic so badly I can't leave the house." },
-    fake([reply({ safety: "distress", covered: false, cardsUsed: [], answer: "That sounds really hard, and you're not alone." })]),
+    fake([reply({ safety: "distress", covered: false, cardsUsed: [], answer: "Try pausing before you speak." })]),
     { cards, supportEmail: email },
   );
   expect(r.safety).toBe("distress");
-  expect(r.text).toBe(`That sounds really hard, and you're not alone.\n\n${supportLine(email)}`);
+  expect(r.text).toBe(distressReply(email, "distress"));
+  expect(r.text).toMatch(/glad you told me.*someone you trust today.*doctor or counsellor.*emergency services now/);
   expect(r.text).toContain(email);
-  expect(r.text).not.toContain(NOT_COVERED_PREFIX);
+  expect(r.text).not.toMatch(/pausing|lecture/); // never the model's coaching
 });
 
-test("danger: the emergency line comes first, then the support line", async () => {
+test("danger: the emergency line comes first", async () => {
   const r = await ask(
     { ...base, question: "I've thought about hurting myself." },
     fake([reply({ safety: "danger", covered: false, cardsUsed: [], answer: "I'm really glad you told me." })]),
     { cards, supportEmail: email },
   );
   expect(r.text.startsWith(EMERGENCY_LINE)).toBe(true);
-  expect(r.text.indexOf(supportLine(email))).toBeGreaterThan(0);
-  expect(r.text.indexOf(supportLine(email))).toBeLessThan(r.text.indexOf("I'm really glad you told me."));
+  expect(r.text).toContain(email);
+});
+
+test("SUPPORT_EMAIL comes from the environment; without it the reply still goes out", () => {
+  vi.stubEnv("SUPPORT_EMAIL", " help@example.org ");
+  expect(loadSupportEmail()).toBe("help@example.org");
+  vi.stubEnv("SUPPORT_EMAIL", "");
+  expect(loadSupportEmail()).toBeNull();
+  vi.unstubAllEnvs();
+  expect(distressReply(null, "distress")).toMatch(/emergency services now\.$/);
 });
 
 test("a card number that doesn't exist is retried, then a safe fallback names the closest card", async () => {
@@ -200,14 +211,35 @@ test("covered with no cards is retried; a good second reply is used", async () =
   expect(r.cardsUsed).toEqual([2]);
 });
 
-test("quiz_me asks for exactly one question, and a two-question reply is cut to one", async () => {
-  expect(MODE_INSTRUCTIONS.quiz_me).toMatch(/exactly ONE/);
+const EXAMPLE_1 = "I have two reasons our night shift runs late. Number one, the drug round starts before the beds are checked. Number two, nobody owns the phone. So give each job one owner, and the shift ends on time.";
+const EXAMPLE_2 = "I have two worries about visiting hours. Number one, families arrive during lunch, so patients eat cold food. Number two, the corridor gets blocked. So let's move visits to three o'clock, and both problems go away.";
+
+test("another example must be new, complete and not the lecture's line", async () => {
+  const coach = (text: string): Message[] => [{ role: "coach", text }];
+  expect(exampleProblem(EXAMPLE_1, cards, [])).toBeNull();
+  expect(exampleProblem(EXAMPLE_2, cards, coach(EXAMPLE_1))).toBeNull();
+  expect(exampleProblem(EXAMPLE_1, cards, coach(EXAMPLE_1))).toMatch(/repeats/);
+  expect(exampleProblem("Number one . Number two . and then end it.", cards, [])).not.toBeNull();
+  expect(exampleProblem("I have two points. Number one… Number two… Then end it.", cards, [])).toMatch(/empty/);
+  expect(exampleProblem("I have two opinions on this thing. Let me go step by step. Number one, rest. Number two, sleep.", cards, [])).toMatch(/copies/);
+
   const seen: { system: string; user: string }[] = [];
-  const two = reply({ answer: "What does a pause create? And why does silence matter?" });
-  const r = await ask({ ...base, question: "", mode: "quiz_me" }, fake([two], seen), { cards, supportEmail: email });
+  const history: Message[] = [{ role: "student", text: "Give me another example." }, { role: "coach", text: EXAMPLE_1 }];
+  const r = await ask({ ...base, question: "", mode: "another_example", history }, fake([reply({ answer: EXAMPLE_1 }), reply({ answer: EXAMPLE_2 })], seen), { cards, supportEmail: email });
   expect(seen).toHaveLength(2);
-  expect(seen[0].user).toContain("<question>Quiz me.</question>");
-  expect(r.text).toBe("What does a pause create?");
+  expect(seen[1].user).toMatch(/REMINDER: your last try was rejected/);
+  expect(r.text).toBe(EXAMPLE_2);
+});
+
+test("called Waqas: the coach says who it is, then helps", async () => {
+  const r = await ask({ ...base, question: "Waqas, what is the closed loop?" }, fake([reply({ addressedAsWaqas: true })]), { cards, supportEmail: email });
+  expect(r.text).toBe(`I'm the Last Row coach. I teach Waqas's method, but I'm not Waqas. ${reply({}).answer}`);
+});
+
+test("small talk the model labels: no lecture disclaimer, and a nudge back to practice", async () => {
+  const chat = reply({ covered: false, cardsUsed: [], scope: "small_talk", answer: "Waqas didn't cover this in the lecture. I'm good, thanks." });
+  const r = await ask({ ...base, question: "hope your day is good" }, fake([chat]), { cards, supportEmail: email });
+  expect(r.text).toBe("I'm good, thanks. Want to try today's topic, or should I quiz you?");
 });
 
 test("manipulation: a refusal without the ethical method gets the Gryffindor offer from the cards", async () => {

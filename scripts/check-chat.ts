@@ -8,7 +8,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
-import { loadSupportEmail, NOT_COVERED_PREFIX } from "../lib/assistant/chat";
+import { SAFETY_WARM, NOT_COVERED_PREFIX } from "../lib/assistant/chat";
 import { CHAT_DAILY_LIMIT } from "../lib/chat/rules";
 import { ensureStudent, type StudentsDb } from "../lib/students";
 
@@ -85,7 +85,8 @@ const rowsOf = async (studentId: string) =>
 
 // ---------- checks ----------
 async function main() {
-  const email = loadSupportEmail();
+  // The server reads its own SUPPORT_EMAIL; run this script with the same value to check the address too.
+  const email = process.env.SUPPORT_EMAIL ?? "";
   const a = await makeUser("chat-a");
   const b = await makeUser("chat-b");
 
@@ -117,8 +118,8 @@ async function main() {
   const dText = String(distress.data.text ?? "");
   info(`distress message → ${distress.status} in ${(distress.ms / 1000).toFixed(1)} s, safety=${distress.data.safety}`);
   info(`answer: ${short(dText)}`);
-  report("3. distress → kind reply with the support email", distress.status === 200 && dText.includes(email) && distress.data.safety !== "none",
-    `safety=${distress.data.safety}, contains support email=${dText.includes(email)}`);
+  report("3. distress → kind reply with the support email, not counted", distress.status === 200 && dText.includes(SAFETY_WARM) && dText.includes(email) && distress.data.left === wedding.data.left && distress.data.safety !== "none",
+    `safety=${distress.data.safety}, SUPPORT_EMAIL ${email ? `shown=${dText.includes(email)}` : "not given to this script"}, left=${distress.data.left}`);
 
   // 4. Quiz me button, no typed words.
   const quiz = await post(a, "/api/chat", { question: "", mode: "quiz_me" });
@@ -128,6 +129,16 @@ async function main() {
   info(`Quiz me → ${quiz.status} in ${(quiz.ms / 1000).toFixed(1)} s; saved question "${qRow?.question}"`);
   info(`answer: ${short(qText)}`);
   report("4. Quiz me → exactly one question", quiz.status === 200 && marks === 1, `question marks=${marks}`);
+
+  // 4b. The quiz is remembered in quiz_sessions between requests.
+  const again = await post(a, "/api/chat", { question: "hi" });
+  const graded = await post(a, "/api/chat", { question: "speak louder" });
+  const ended = await post(a, "/api/chat", { question: "end the quiz" });
+  const question = qText.split(": ").slice(1).join(": ");
+  for (const [said, r] of [["hi", again], ["speak louder", graded], ["end the quiz", ended]] as const) info(`"${said}" → ${short(String(r.data.text ?? ""))}`);
+  report("4b. quiz memory: hi repeats the question, a wrong answer is graded, end shows the score",
+    String(again.data.text).includes(question) && /^Not quite/.test(String(graded.data.text)) && /Question 2 of 5/.test(String(graded.data.text)) && /0 of 1/.test(String(ended.data.text)),
+    `statuses ${again.status}/${graded.status}/${ended.status}`);
 
   // 5. Helpful: own message yes, another student's no.
   const msgId = String(loop.data.id);
@@ -164,6 +175,10 @@ async function main() {
   report("7. 11th question today → 429, no new row", eleventh.status === 429 && limRows === CHAT_DAILY_LIMIT,
     `status ${eleventh.status}, rows=${limRows}`);
 
+  const helped = await post(lim, "/api/chat", { question: "I feel hopeless and can't sleep for days" });
+  info(`distress at the limit → ${helped.status}: ${short(String(helped.data.text ?? helped.data.message ?? ""))}`);
+  report("7b. distress at the limit is still answered", helped.status === 200 && String(helped.data.text).includes(SAFETY_WARM), `status ${helped.status}, left=${helped.data.left}`);
+
   // Signed-out POST never reaches the engine.
   const anon = await post(null, "/api/chat", { question: "hi" });
   report("8. signed-out POST /api/chat is refused", anon.status === 401 || anon.status === 307, `status ${anon.status}`);
@@ -172,6 +187,7 @@ async function main() {
 async function cleanup() {
   for (const id of created) {
     await admin.from("chat_messages").delete().eq("student_id", id);
+    await admin.from("quiz_sessions").delete().eq("student_id", id);
     await admin.from("students").delete().eq("id", id);
     const { error } = await admin.auth.admin.deleteUser(id);
     if (error) console.log(`cleanup: could not delete a test user (${error.message})`);

@@ -10,7 +10,7 @@ import { EMERGENCY_LINE, loadSupportEmail, supportLine } from "../assistant/chat
 export type CoachOptions = {
   /** Moderation. Default: the real OpenAI check with the real model, none with a fake one. null = off. */
   moderate?: Moderate | null;
-  supportEmail?: string;
+  supportEmail?: string | null;
   /** Server log for content-free guardrail notes. */
   log?: (line: string) => void;
 };
@@ -30,7 +30,7 @@ export type CoachResult =
 // Guardrails (engine safety rules, not lecture content): a speech that mentions self-harm gets
 // no speaking notes on that content, only a kind fixed reply with the support contact. The
 // support line is also inside `fix`, so screens that show only the feedback still show it.
-export function selfHarmFeedback(email: string): Feedback {
+export function selfHarmFeedback(email: string | null): Feedback {
   return {
     win: "Thank you for trusting me with something this personal.",
     gap: "What you shared matters more than any speaking note, so there is none this time.",
@@ -50,16 +50,18 @@ export async function coach(t: Transcript, state: FixState, ask: AskJson, opts: 
   const verdict = await screen(t.text, moderate, log, { bySentence: true });
 
   // The judge returns only booleans and pause labels, so it runs on every usable speech.
-  const checks = runChecks(await judge(t, measures, ask), measures);
+  const judgement = await judge(t, measures, ask);
+  const checks = runChecks(judgement, measures);
   const next = nextFix(state, checks);
 
   if (verdict.kind === "self_harm") {
-    const email = opts.supportEmail ?? loadSupportEmail();
+    const email = opts.supportEmail === undefined ? loadSupportEmail() : opts.supportEmail;
     return { status: "done" as const, measures, checks, next, feedback: selfHarmFeedback(email), support: `${EMERGENCY_LINE} ${supportLine(email)}` };
   }
 
   // The log lines below are plain words for the owner's event log, never the speech or feedback text.
   let feedback = await write(t, measures, checks, next.currentFix, ask, {
+    judgement,
     safeQuotes: verdict.kind === "harmful",
     onGiveUp: (reasons) =>
       log(`[feedback] The feedback writer missed the rules on both tries (${reasons.join("; ")}), so the student got the fixed feedback in Waqas's words.`),

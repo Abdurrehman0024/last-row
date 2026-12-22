@@ -15,7 +15,6 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Transcript } from "../lib/engine/types";
 import { BUCKET, DAILY_LIMIT } from "../lib/recordings/rules";
 import { createRecording, homeSummary, processRecording } from "../lib/recordings/service";
-import { homeFixLine } from "../lib/home";
 import { ensureStudent, type StudentsDb } from "../lib/students";
 
 const URL_ = need("NEXT_PUBLIC_SUPABASE_URL");
@@ -308,9 +307,9 @@ async function checkConsent() {
 }
 
 async function checkFixOnHome() {
-  const name = "9. Home's one fix: stays after landing once, changes after landing twice (sample 4, all landed)";
+  const name = "9. Home's one fix is the latest feedback's own words; the fix moves on after landing twice (sample 4, all landed)";
   const u = await makeUser("fixhome");
-  const line = async () => homeFixLine((await progress(u.id)).current_fix as never, (await homeSummary(admin, u.id)).hasFeedback);
+  const line = async () => (await homeSummary(admin, u.id)).latestFix?.text ?? null;
   // Start one landing in: pauses landed once already.
   await admin.from("students").update({ current_fix: "pauses", times_landed: 1 }).eq("id", u.id);
   const id = await createAndUpload(u, sampleAudio(4), false);
@@ -323,7 +322,7 @@ async function checkFixOnHome() {
   info(`pauses/1 → process sample 4 → ${res.status}; checks=${JSON.stringify(r.checks)}; student → ${p.current_fix ?? "none"}/${p.times_landed}`);
   info(`Home now shows: "${after}"; topic moved on to "${summary.topic}"; sample 4 is ${Number(r.seconds).toFixed(0)} s, practice days this week=${summary.practised}`);
   const moved = pausesLanded ? p.current_fix !== "pauses" && p.times_landed === 0 : p.current_fix === "pauses" && p.times_landed === 1;
-  const lineOk = after === homeFixLine((p.current_fix as never) ?? null, true) && (pausesLanded ? !/brief pause before moving/.test(after ?? "") : true);
+  const lineOk = after !== null && after === (r.feedback as { fix: string } | null)?.fix; // the latest feedback, word for word
   report(name, res.status === 200 && moved && lineOk && summary.practised === (Number(r.seconds) >= 45 ? 1 : 0),
     pausesLanded ? `landed a 2nd time → fix moved to ${p.current_fix ?? "none (harder goal)"}` : "pauses not landed this time → fix stayed (the model judged differently)");
 }

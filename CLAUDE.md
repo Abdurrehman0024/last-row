@@ -44,7 +44,16 @@ Owner: Abdur Rehman (GitHub Abdurrehman0024, repo last-row, branch main).
 - Off-lecture questions: speaking-related → "Waqas didn't cover this in the lecture." + at most 2 plain
   sentences (no lecture techniques). Unrelated (code, maths, medical, politics...) → one-line redirect.
   Physical-health questions are "unrelated", never "distress".
-- Support email for students in distress: content/support.json. Danger → emergency line FIRST.
+- Support address for students in distress: the SUPPORT_EMAIL env var (never in the code). The reply is
+  fixed text (distressReply in lib/assistant/chat.ts), never coaching. Danger → emergency line FIRST.
+  It is sent even at the daily limit and never counted (chat_messages.counted = false).
+- Chat (2026-12-23): the last 10 messages go with every request. The quiz is remembered in the
+  quiz_sessions table (lib/assistant/quiz.ts): 5 questions, code picks the card, the model grades against
+  expected_points. "Another example" is the one place the coach writes its own example (owner's request):
+  new, in the student's job, showing an idea from the cards.
+- The win names ONE speaking move with the student's words (winProblem in lib/engine/write.ts). "Stretched
+  or slowed a key word" is not offered while vocal variety is hidden.
+- Home's "Your one fix" is the latest feedback's own fix text, word for word (homeSummary.latestFix).
 - Guardrails (lib/guardrails/): shared policy appended to every prompt; code pre-checks (small talk,
   jailbreak phrases, too long, non-English) with no model call; OpenAI Moderation on questions,
   transcripts (sentence by sentence), answers and feedback with tuned thresholds; 120-word answers.
@@ -78,7 +87,7 @@ Owner: Abdur Rehman (GitHub Abdurrehman0024, repo last-row, branch main).
 - Hosting (2026-12-22): Vercel project "last-row" (account abdurrehman0024, Hobby plan), live at
   https://last-row-bay.vercel.app. Functions run in bom1 (Mumbai, vercel.json) next to Supabase
   (ap-south-1). Every push to main deploys to production; other branches get preview URLs. Env vars
-  (the six below) are set for production and preview. Live checks take --base=https://last-row-bay.vercel.app.
+  (listed below) are set for production and preview. Live checks take --base=https://last-row-bay.vercel.app.
 
 ## Where things live
 - lib/engine/: transcribe, measure, judge, decide, write, quotes, index (coach()). The core.
@@ -87,11 +96,12 @@ Owner: Abdur Rehman (GitHub Abdurrehman0024, repo last-row, branch main).
 - lib/supabase/: client (publishable key), server (cookies), admin (secret key, server-only).
 - app/: login (+ signup, forgot-password, reset-password), auth/confirm, welcome, home (+ recorder.tsx), recordings (list + [id] feedback), ask, api/*.
 - components/: screen, record-button, spotlight, waiting, week-dots, notice, ui/* (shadcn-style).
-- content/: cards.md (18 lecture cards), rules.md, topics.json, clips.json, support.json,
+- content/: cards.md (18 lecture cards), rules.md, topics.json, clips.json,
   assistant-questions.json, redteam.json.
 - supabase/schema.sql + supabase/migrations/002_process_recording.sql (both already applied).
   supabase/migrations/003_app_events.sql (applied 2026-12-21; checked: server writes and reads,
   students and signed-out visitors are refused).
+  supabase/migrations/004_quiz_and_support.sql (NOT applied yet: run it before deploying this code).
 - NOT in git (copy by hand between machines): .env.local, samples/ (5 test recordings + cached
   transcripts), private/lecture/ (full transcript with participant names, notes, the lecture video,
   clips). private/ contains personal data: never copy names or personal stories into content/.
@@ -99,7 +109,7 @@ Owner: Abdur Rehman (GitHub Abdurrehman0024, repo last-row, branch main).
 
 ## Env var names (.env.local, never print or commit)
 ELEVENLABS_API_KEY, OPENAI_API_KEY, OPENAI_MODEL, NEXT_PUBLIC_SUPABASE_URL,
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY.
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY, SUPPORT_EMAIL.
 
 ## Commands
 - Offline tests: `npx vitest run` (about 280 pass). On Windows run from PowerShell if Git Bash reports

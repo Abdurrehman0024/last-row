@@ -5,9 +5,10 @@ import { existsSync } from "node:fs";
 import { transcribeSample } from "../lib/engine/transcribe";
 import { coach } from "../lib/engine";
 import { askJson, moderate } from "../lib/llm";
-import { bannedTopic, fixIsForNextTopic, MAX_WORDS, problem, studentQuotes, wordCount } from "../lib/engine/write";
+import { type Draft, bannedTopic, fixIsForNextTopic, MAX_WORDS, problem, studentQuotes, wordCount } from "../lib/engine/write";
 import { quotesAreReal } from "../lib/engine/quotes";
-import type { AskJson, Check, Feedback } from "../lib/engine/types";
+import { quoteParts } from "../lib/ui/plain-text";
+import type { AskJson, Check } from "../lib/engine/types";
 
 // Expected fix per sample (tests/samples.test.ts). Sample 5 is information only.
 const EXPECTED: Record<string, Check | null | undefined> = { "1": null, "2": "pauses", "3": "structure", "4": null, "5": undefined };
@@ -20,12 +21,15 @@ async function runSample(id: string): Promise<boolean> {
   const t = await transcribeSample(path); // returns the cache
   // Record every writer reply, so a rejected try is printed with its reason.
   const rejected: string[] = [];
+  let move = "none";
   const ask: AskJson = async (args) => {
     const out = await askJson(args);
     if (args.user.startsWith("FOCUS")) {
-      const reply = out as Feedback;
+      const reply = out as Draft;
+      move = reply.move;
       const kept = studentQuotes(reply.quotes);
       const why = problem({ ...reply, quotes: kept }, t.text);
+      if (args.user.includes("REMINDER: ")) rejected.push(args.user.slice(args.user.lastIndexOf("REMINDER: ")));
       if (why) rejected.push(`${why}: ${JSON.stringify(out)}`);
       else if (kept.length < reply.quotes.length)
         rejected.push(`(accepted; lecture lines dropped from quotes: ${JSON.stringify(reply.quotes.filter((q) => !kept.includes(q)))})`);
@@ -34,18 +38,20 @@ async function runSample(id: string): Promise<boolean> {
   };
   // With the real moderation too, so a false flag on a normal speech would show here.
   const r = await coach(t, { currentFix: null, timesLanded: 0 }, ask, { moderate });
-  console.log(`\n=== sample ${id} ===`);
+  // Samples run at the same time, so each prints its lines in one go.
+  const print = (ok: boolean) => (console.log(out.join("\n")), ok);
+  const out: string[] = [`\n=== sample ${id} ===`];
   if (r.status !== "done") {
-    console.log(`  needs_retake: ${r.reason}`);
-    return EXPECTED[id] === undefined;
+    out.push(`  needs_retake: ${r.reason}`);
+    return print(EXPECTED[id] === undefined);
   }
   const f = r.feedback;
   const usedFallback = f.quotes.length === 0; // only the fallback has no quotes
   const n = wordCount(f);
-  console.log(`  checks: structure=${r.checks.structure} pauses=${r.checks.pauses} | fix=${r.next.currentFix}`);
-  console.log(`  win: ${f.win}\n  gap: ${f.gap}\n  fix: ${f.fix}`);
-  console.log(`  quotes: ${JSON.stringify(f.quotes)} | words: ${n} | fallback: ${usedFallback ? "YES" : "no"}`);
-  rejected.forEach((x) => console.log(`  rejected try: ${x}`));
+  out.push(`  checks: structure=${r.checks.structure} pauses=${r.checks.pauses} | fix=${r.next.currentFix}`);
+  out.push(`  move: ${move}\n  win: ${f.win}\n  gap: ${f.gap}\n  fix: ${f.fix}`);
+  out.push(`  quotes: ${JSON.stringify(f.quotes)} | words: ${n} | fallback: ${usedFallback ? "YES" : "no"}`);
+  rejected.forEach((x) => out.push(`  rejected try: ${x}`));
 
   const tests: [string, boolean][] = [
     ["quotes real", usedFallback || quotesAreReal(f.quotes, t.text)],
@@ -53,12 +59,13 @@ async function runSample(id: string): Promise<boolean> {
     [`under ${MAX_WORDS} words`, n < MAX_WORDS],
     ["no banned topic", bannedTopic(f) === null],
     ["no fallback", !usedFallback],
+    ["win quotes the student", quoteParts(f.win).some((p) => p.quoted && quotesAreReal([p.text], t.text))],
   ];
   if (id === "3") tests.push(["no structure praise", !STRUCTURE_PRAISE.test(f.win)]);
   if (EXPECTED[id] !== undefined) tests.push([`fix is ${EXPECTED[id]}`, r.next.currentFix === EXPECTED[id]]);
-  console.log("  " + tests.map(([name, ok]) => `${ok ? "PASS" : "FAIL"} ${name}`).join(" | "));
-  if (bannedTopic(f)) console.log(`  banned word: ${bannedTopic(f)}`);
-  return EXPECTED[id] === undefined || tests.every(([, ok]) => ok);
+  out.push("  " + tests.map(([name, ok]) => `${ok ? "PASS" : "FAIL"} ${name}`).join(" | "));
+  if (bannedTopic(f)) out.push(`  banned word: ${bannedTopic(f)}`);
+  return print(EXPECTED[id] === undefined || tests.every(([, ok]) => ok));
 }
 
 async function main() {
@@ -70,8 +77,7 @@ async function main() {
   let allPassed = true;
   for (let run = 1; run <= runs; run++) {
     console.log(`\n##### run ${run} of ${runs}`);
-    const results: boolean[] = [];
-    for (const id of ["1", "2", "3", "4", "5"]) results.push(await runSample(id));
+    const results = await Promise.all(["1", "2", "3", "4", "5"].map(runSample));
     const ok = results.every(Boolean);
     allPassed &&= ok;
     console.log(`RUN ${run}: ${ok ? "PASS" : "FAIL"} (samples 1-4 checked, 5 information only)`);

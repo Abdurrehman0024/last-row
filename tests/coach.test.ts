@@ -13,13 +13,13 @@ const fresh = { currentFix: null, timesLanded: 0 };
 const fake = (quote: string, seen: string[] = []): AskJson => async ({ user, schema }) => {
   seen.push(user);
   return schema.parse(user.startsWith("FOCUS")
-    ? { win: `You said "${quote}".`, gap: "g", fix: "On the next topic, f.", quotes: [quote] }
+    ? { win: `You took a clear position in your first sentence: "${quote}".`, gap: "g", fix: "On the next topic, f.", quotes: [quote], move: "position" }
     : { opensLoop: true, numbersPoints: false, closesLoop: false, pauses: [] });
 };
 
 test("full run returns one fix and marks pauses for the judge", async () => {
   const seen: string[] = [];
-  const r = await coach(transcript, fresh, fake("two reasons", seen));
+  const r = await coach(transcript, fresh, fake("Here are two reasons I run", seen));
   expect(r).toMatchObject({ status: "done", next: { currentFix: "structure" }, checks: { pauses: "not_yet" } });
   expect(seen[0]).toContain("run. [PAUSE 1] Running");
   expect(seen).toHaveLength(2);

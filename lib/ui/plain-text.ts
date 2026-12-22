@@ -2,13 +2,25 @@
 // The engine's text is stored as written; these only change how it is shown.
 
 /**
+ * Spaced or doubled dots become one proper ellipsis: "Number one .. Number two ." reads
+ * "Number one… Number two…". A normal full stop is left alone.
+ */
+export function tidyDots(text: string): string {
+  return text
+    .replace(/\s*\.(?:[^\S\n]*\.)+/g, "…") // "..", "...", ". . .", " ..."
+    .replace(/[^\S\n]+\.(?=\s|$)/g, "…") // a full stop with a space before it
+    .replace(/\s+…/g, "…")
+    .replace(/…(?=[\p{L}\p{N}])/gu, "… ");
+}
+
+/**
  * Last Row shows no long dashes. Turns em and en dashes into plain punctuation:
  *  - between digits ("1–3") becomes " to "
  *  - before a new sentence ("well — Next") becomes ". "
  *  - anywhere else becomes ", "
  */
 export function noDashes(text: string): string {
-  return text
+  return tidyDots(text)
     .trim()
     .replace(/^[—–]+\s*|\s*[—–]+$/g, "")
     .replace(/(\d)\s*[–—]\s*(\d)/g, "$1 to $2")

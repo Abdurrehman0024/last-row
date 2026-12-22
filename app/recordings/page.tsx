@@ -10,7 +10,6 @@ import { createClient } from "@/lib/supabase/server";
 import { isAuthTrouble } from "@/lib/failures";
 import { createAdminClient, ensureStudentRow } from "@/lib/supabase/admin";
 import { firstVsLatest, formatWhen, listRecordings, statusLabel, type LibraryRow } from "@/lib/recordings/library";
-import { forThisTopic } from "@/lib/home";
 import { noDashes } from "@/lib/ui/plain-text";
 
 export default function RecordingsPage() {
@@ -31,7 +30,7 @@ export default function RecordingsPage() {
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const duration = (r: LibraryRow) => (Number(r.seconds ?? 0) > 0 ? fmt(Number(r.seconds)) : null);
-const fixLine = (r: LibraryRow) => (r.status === "done" && r.feedback?.fix ? noDashes(forThisTopic(r.feedback.fix)) : null);
+const fixLine = (r: LibraryRow) => (r.status === "done" && r.feedback?.fix ? noDashes(r.feedback.fix) : null);
 
 async function Recordings() {
   // Per-request: the auth check reads the clock, which can't happen while prerendering.

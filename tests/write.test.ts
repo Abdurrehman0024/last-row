@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { bannedTopic, fallback, MAX_WORDS, userMessage, wordCount, write } from "../lib/engine/write";
+import { bannedTopic, fallback, MAX_WORDS, movesFor, userMessage, winProblem, type Draft, wordCount, write } from "../lib/engine/write";
 import { measure } from "../lib/engine/measure";
 import type { AskJson, Check, Checks, Feedback, Transcript } from "../lib/engine/types";
 
@@ -15,16 +15,16 @@ const m = measure(words);
 const checks: Checks = { structure: "landed", pauses: "not_yet", variety: "not_yet" };
 
 const good: Feedback = {
-  win: 'You said "Here are the two reasons", and I knew where you were going.',
+  win: 'You took a clear position in your first sentence: "Here are the two reasons I run".',
   gap: "Your points ran together, so they had less weight.",
   fix: "On the next topic, after number one, give a brief pause before number two.",
   quotes: ["Here are the two reasons"],
 };
 
 // A fake model that returns each reply in turn and records every user message.
-const replies = (list: Feedback[], seen: string[] = []): AskJson => async ({ user, schema }) => {
+const replies = (list: (Feedback | Draft)[], seen: string[] = []): AskJson => async ({ user, schema }) => {
   seen.push(user);
-  return schema.parse(list[Math.min(seen.length - 1, list.length - 1)]);
+  return schema.parse({ move: "position", ...list[Math.min(seen.length - 1, list.length - 1)] });
 };
 
 test("a good reply passes straight through", async () => {
@@ -94,4 +94,37 @@ test("a reply whose only quotes are lecture lines is still rejected", async () =
   const lectureOnly = { ...good, quotes: ["Pause creates importance. Silence forces processing."] };
   expect(await write(t, m, checks, "pauses", replies([lectureOnly], seen))).toEqual(fallback("pauses"));
   expect(seen).toHaveLength(2);
+});
+
+const judgement = { opensLoop: true, numbersPoints: true, closesLoop: false, pauses: [] };
+const draft = (move: Draft["move"], win: string): Draft => ({ ...good, win, move });
+
+test("only moves that happened are offered", () => {
+  expect(movesFor(m)).toEqual(["position", "concrete_detail", "clear_sentence"]);
+  expect(movesFor(m, { judgement })).toEqual(["position", "numbered", "concrete_detail", "clear_sentence"]);
+  const paused = { ...m, pauses: [{ after: "run.", before: "Number", at: 1, seconds: 2 }] };
+  expect(movesFor(paused, { judgement: { ...judgement, pauses: ["hesitation"] } })).not.toContain("paused");
+  expect(movesFor(paused, { judgement: { ...judgement, pauses: ["deliberate"] } })).toContain("paused");
+});
+
+test("the win must name a speaking move and show it in the student's words", () => {
+  const why = (d: Draft) => winProblem(d, t, m, { judgement });
+  expect(why(draft("numbered", 'You numbered your points: "Number one, the day feels easy".'))).toBeNull();
+  // The rejected feedback: praise for content, dressed up as an example.
+  expect(why(draft("concrete_detail", 'You shared a real example: "the day feels easy".'))).toMatch(/which speaking move/);
+  expect(why(draft("concrete_detail", 'You gave a concrete detail: "my brain feels sharp".'))).toMatch(/no name, number or moment/);
+  expect(why(draft("numbered", "You numbered your points well."))).toMatch(/exact words/);
+  expect(why(draft("closed_loop", 'You closed the loop: "my brain feels sharp".'))).toMatch(/not in MOVES/);
+  expect(why(draft("position", 'You took a clear position: "my brain feels sharp".'))).toMatch(/first sentence/);
+});
+
+test("sounds the transcriber notes in brackets are not the student's words", async () => {
+  const laughed = { ...t, text: t.text.replace("Number one, the", "Number one, [laughs] the") };
+  const d = draft("numbered", 'You numbered your points: "Number one, the day feels easy".');
+  const r = await write(laughed, m, checks, "pauses", replies([{ ...d, quotes: ["Number one, the day feels easy"] }]), { judgement });
+  expect(r.win).toBe(d.win);
+});
+
+test("everything landed: the gap is always the one lecture sentence", async () => {
+  expect((await write(t, m, checks, null, replies([good]))).gap).toBe("Structure and pauses are becoming automatic with repetition.");
 });

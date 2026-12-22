@@ -4,9 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { PRACTICE_SECONDS, canClaim, retakeMessage, type RecordingStatus as Status } from "@/lib/recordings/rules";
-import { noDashes, quoteParts } from "@/lib/ui/plain-text";
+import { noDashes } from "@/lib/ui/plain-text";
 import { Screen, type Tone } from "@/components/screen";
 import { RecordLink } from "@/components/record-button";
+import { Said } from "@/components/said";
 import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { WAIT, WaitScreen, Waiting } from "@/components/waiting";
@@ -37,23 +38,6 @@ const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).p
 function splitFirstSentence(text: string): [string, string] {
   const m = text.match(/^([\s\S]+?[.!?])\s+([\s\S]*)$/);
   return m ? [m[1], m[2]] : [text, ""];
-}
-
-/** The model's words, without long dashes, with the student's own quoted words set apart. */
-function Said({ text }: { text: string }) {
-  return (
-    <>
-      {quoteParts(noDashes(text)).map((p, i) =>
-        p.quoted ? (
-          <q key={i} className="font-semibold">
-            {p.text}
-          </q>
-        ) : (
-          <span key={i}>{p.text}</span>
-        ),
-      )}
-    </>
-  );
 }
 
 /**

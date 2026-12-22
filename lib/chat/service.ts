@@ -2,7 +2,8 @@
 // thin and tests can use an in-memory store with a fake askJson. Never import this from the browser.
 // Logs only ids, statuses and timings: never the question, the answer or a key.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ask, BUTTON_PROMPTS, HISTORY_LIMIT, type Fix } from "../assistant/chat";
+import { BUTTON_PROMPTS, distressOnly, HISTORY_LIMIT, type AskResult, type Fix } from "../assistant/chat";
+import { coachReply, NO_QUIZ, type QuizState } from "../assistant/quiz";
 import { loadCards, type Card } from "../assistant/cards";
 import type { AskJson } from "../engine/types";
 import { safeTimeZone, startOfLocalDay } from "../recordings/rules";
@@ -26,10 +27,14 @@ export type SavedMessage = { id: string; question: string; answer: string; helpf
 /** Everything the chat needs from the database. */
 export type ChatStore = {
   student(studentId: string): Promise<ChatStudent | null>;
+  /** Messages that count toward the daily limit (replies to distress never do). */
   countSince(studentId: string, since: Date): Promise<number>;
   /** The student's newest messages, newest first. */
   recent(studentId: string, n: number): Promise<SavedMessage[]>;
-  save(row: { student_id: string; question: string; answer: string }): Promise<string>;
+  save(row: { student_id: string; question: string; answer: string; counted: boolean }): Promise<string>;
+  /** The student's quiz and when it last changed, or null if they never had one. */
+  quiz(studentId: string): Promise<(QuizState & { updated_at: string }) | null>;
+  saveQuiz(studentId: string, quiz: QuizState, now: Date): Promise<void>;
   owner(messageId: string): Promise<string | null>;
   setHelpful(messageId: string, helpful: boolean): Promise<void>;
 };
@@ -50,6 +55,7 @@ export function supabaseChatStore(db: SupabaseClient): ChatStore {
         .from("chat_messages")
         .select("id", { count: "exact", head: true })
         .eq("student_id", id)
+        .eq("counted", true)
         .gte("created_at", since.toISOString());
       must("daily count", r);
       return r.count ?? 0;
@@ -67,6 +73,17 @@ export function supabaseChatStore(db: SupabaseClient): ChatStore {
       const r = await db.from("chat_messages").insert(row).select("id").single();
       return (must("save message", r) as { id: string }).id;
     },
+    async quiz(id) {
+      const r = await db
+        .from("quiz_sessions")
+        .select("quiz_active, current_question, expected_points, card_id, asked_cards, questions_asked, correct_count, updated_at")
+        .eq("student_id", id)
+        .maybeSingle();
+      return must("quiz lookup", r) as (QuizState & { updated_at: string }) | null;
+    },
+    async saveQuiz(id, quiz, now) {
+      must("save quiz", await db.from("quiz_sessions").upsert({ ...quiz, student_id: id, updated_at: now.toISOString() }, { onConflict: "student_id" }));
+    },
     async owner(messageId) {
       const r = await db.from("chat_messages").select("student_id").eq("id", messageId).maybeSingle();
       return (must("message lookup", r) as { student_id: string } | null)?.student_id ?? null;
@@ -80,8 +97,8 @@ export function supabaseChatStore(db: SupabaseClient): ChatStore {
 // The engine's fixes are structure and pauses; "variety" (everything landed) has no quiz focus.
 const toFix = (f: string | null): Fix => (f === "structure" || f === "pauses" ? f : null);
 
-const used = (store: ChatStore, studentId: string, student: ChatStudent, now: Date) =>
-  store.countSince(studentId, startOfLocalDay(now, safeTimeZone(student.time_zone)));
+const dayStart = (student: ChatStudent, now: Date) => startOfLocalDay(now, safeTimeZone(student.time_zone));
+const used = (store: ChatStore, studentId: string, student: ChatStudent, now: Date) => store.countSince(studentId, dayStart(student, now));
 
 export type ChatDeps = {
   store: ChatStore;
@@ -100,7 +117,7 @@ const FALLBACK_NOTES: Partial<Record<string, string>> = {
   output_flagged: "The safety check flagged the coach's answer, so the student got a fixed safe reply instead.",
 };
 
-/** POST /api/chat: consent, the daily limit, history, the engine, save. */
+/** POST /api/chat: consent, the daily limit, history, the student's quiz, the engine, save. */
 export async function chatTurn(deps: ChatDeps, studentId: string, body: unknown): Promise<Reply> {
   const { store } = deps;
   const now = deps.now ?? new Date();
@@ -109,30 +126,47 @@ export async function chatTurn(deps: ChatDeps, studentId: string, body: unknown)
 
   const parsed = ChatRequest.safeParse(body);
   if (!parsed.success) {
-    return { status: 400, body: { error: "bad_request", message: "Type a question of up to 600 characters, or tap a button." } };
+    return { status: 400, body: { error: "bad_request", message: "Type a question of up to 600 characters." } };
   }
 
   const student = await store.student(studentId);
   if (!student) return { status: 403, body: { error: "no_student" } };
   if (!student.consented_at) return { status: 403, body: { error: "no_consent", message: CHAT_NO_CONSENT_MESSAGE } };
 
-  const count = await used(store, studentId, student, now);
-  if (count >= CHAT_DAILY_LIMIT) return { status: 429, body: { error: "daily_limit", message: CHAT_LIMIT_MESSAGE, left: 0 } };
-
   const cards = deps.cards ?? loadCards();
   const { mode } = parsed.data;
-  const rows = await store.recent(studentId, Math.ceil(HISTORY_LIMIT / 2));
-  const history = toHistory(rows, HISTORY_LIMIT);
   const notes: string[] = [];
-  const result = await ask(
-    { question: parsed.data.question, mode, job: student.job ?? "", currentFix: toFix(student.current_fix), history },
-    deps.askJson,
-    { cards, log: (line) => notes.push(line.replace(/^\[\w+\]\s*/, "")) },
-  );
+  const opts = { cards, log: (line: string) => notes.push(line.replace(/^\[\w+\]\s*/, "")) };
+  const [count, saved] = await Promise.all([used(store, studentId, student, now), store.quiz(studentId)]);
+  // A quiz left open on an earlier day is over: today's first message is not an answer to it.
+  const { updated_at, ...open } = saved ?? { ...NO_QUIZ, updated_at: "" };
+  const quiz: QuizState = open.quiz_active && new Date(updated_at) >= dayStart(student, now) ? open : NO_QUIZ;
+
+  let result: AskResult;
+  let next: QuizState;
+  if (count >= CHAT_DAILY_LIMIT) {
+    // The limit never stands between a student in distress and a kind reply.
+    const distress = parsed.data.question ? await distressOnly(parsed.data.question, deps.askJson, opts) : null;
+    if (!distress) return { status: 429, body: { error: "daily_limit", message: CHAT_LIMIT_MESSAGE, left: 0 } };
+    result = distress;
+    next = NO_QUIZ;
+  } else {
+    const rows = await store.recent(studentId, Math.ceil(HISTORY_LIMIT / 2));
+    const history = toHistory(rows, HISTORY_LIMIT);
+    ({ result, quiz: next } = await coachReply(
+      { question: parsed.data.question, mode, job: student.job ?? "", currentFix: toFix(student.current_fix), history },
+      quiz,
+      deps.askJson,
+      { ...opts, lastTurn: count + 1 >= CHAT_DAILY_LIMIT },
+    ));
+  }
 
   // A button with no typed words saves its ready-made prompt as the question.
   const question = parsed.data.question || (mode ? BUTTON_PROMPTS[mode] : "");
-  const id = await store.save({ student_id: studentId, question, answer: result.text });
+  const counted = result.safety === "none";
+  const id = await store.save({ student_id: studentId, question, answer: result.text, counted });
+  // After the message, so a quiz never moves on to a question the student didn't get.
+  if (open.quiz_active || next.quiz_active) await store.saveQuiz(studentId, next, now);
   const byNumber = new Map(cards.map((c) => [c.n, c.title]));
   const sources =
     result.covered && result.safety === "none" ? result.cardsUsed.map((n) => byNumber.get(n)).filter((t): t is string => Boolean(t)) : [];
@@ -151,7 +185,7 @@ export async function chatTurn(deps: ChatDeps, studentId: string, body: unknown)
       covered: result.covered,
       safety: result.safety,
       sources,
-      left: questionsLeft(count + 1),
+      left: questionsLeft(count + (counted ? 1 : 0)),
     },
   };
 }

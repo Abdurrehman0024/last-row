@@ -3,8 +3,6 @@ import { readFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, test } from "vitest";
 import topics from "../content/topics.json";
-import { fallback } from "../lib/engine/write";
-import { forThisTopic, homeFixLine } from "../lib/home";
 import {
   ALL_TOPICS,
   PRACTICE_SECONDS,
@@ -13,8 +11,10 @@ import {
   practiceDaysThisWeek,
   startOfLocalWeek,
 } from "../lib/recordings/rules";
-import { createRecording } from "../lib/recordings/service";
-import { noDashes, quoteParts } from "../lib/ui/plain-text";
+import { createRecording, homeSummary } from "../lib/recordings/service";
+import { loadCards } from "../lib/assistant/cards";
+import { quotesFor } from "../lib/assistant/teach";
+import { noDashes, quoteParts, tidyDots } from "../lib/ui/plain-text";
 import { parseWelcome } from "../lib/welcome";
 
 describe("no long dashes in model text, at display time", () => {
@@ -51,24 +51,44 @@ describe("the student's quoted words are found for display", () => {
   test("no quotes, one plain part", () => expect(quoteParts("Plain.")).toEqual([{ text: "Plain.", quoted: false }]));
 });
 
-describe("Home's one fix comes from the engine's lecture lines", () => {
-  test("no fix before the first feedback", () => expect(homeFixLine(null, false)).toBeNull());
-  test("each fix maps to the engine's own line, minus 'On the next topic'", () => {
-    expect(homeFixLine("pauses", true)).toBe(forThisTopic(fallback("pauses").fix));
-    expect(homeFixLine("pauses", true)).toMatch(/^After you say number one/);
-    expect(homeFixLine("structure", true)).toBe(forThisTopic(fallback("structure").fix));
+describe("broken dots become a proper ellipsis", () => {
+  test.each([
+    ["Number one .. Number two ..", "Number one… Number two…"],
+    ["Number one . Number two . and then end it.", "Number one… Number two… and then end it."],
+    ["Number one ... Number two ... and then end it.", "Number one… Number two… and then end it."],
+    ["Number one...Number two", "Number one… Number two"],
+    ["not certainty. ... Authority", "not certainty… Authority"],
+  ])("%s", (bad, good) => {
+    expect(tidyDots(bad)).toBe(good);
+    expect(noDashes(bad)).toBe(good);
   });
-  test("everything landed (null) shows the harder goal", () =>
-    expect(homeFixLine(null, true)).toBe("Pause midway through one sentence and let people wonder what you're going to say next."));
-  test("the hidden check never shows; it falls back to the harder goal", () =>
-    expect(homeFixLine("variety", true)).toBe(homeFixLine(null, true)));
-  test("the line changes exactly when current_fix changes (landing twice moves it, landing once doesn't)", () => {
-    // decide.ts keeps current_fix after one landing and moves it after two (tests/engine.test.ts);
-    // Home reads only current_fix, so: same fix → same line, new fix → new line.
-    expect(homeFixLine("pauses", true)).toBe(homeFixLine("pauses", true));
-    expect(homeFixLine("pauses", true)).not.toBe(homeFixLine(null, true));
-    expect(homeFixLine("structure", true)).not.toBe(homeFixLine("pauses", true));
+  test("normal text is unchanged", () => {
+    for (const s of ["One point. Then the next.", "It took 1.5 hours.", "First.\n\nSecond."]) expect(tidyDots(s)).toBe(s);
   });
+  test("the lecture content has none", () => {
+    for (const f of ["cards.md", "rules.md", "clips.json", "topics.json"]) expect(readFileSync(`content/${f}`, "utf8"), f).not.toMatch(/\.\.|\w \.(\s|")/);
+  });
+});
+
+describe("Home's one fix is the latest feedback's own words", () => {
+  const db = (latest: unknown) => {
+    const query = (columns: string) => {
+      const q = {
+        eq: () => q, gte: () => q, order: () => q, limit: () => q,
+        maybeSingle: async () => ({ data: columns === "feedback, fix" ? latest : { time_zone: null, consented_at: "x" }, error: null }),
+        then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: [], count: 0, error: null }).then(ok),
+      };
+      return q;
+    };
+    return { from: () => ({ select: query }) } as unknown as SupabaseClient;
+  };
+  test("no recording yet: no fix", async () => expect((await homeSummary(db(null), "s1")).latestFix).toBeNull());
+  test("word for word, with the check that picks Waqas's line", async () => {
+    const fix = "On the next topic, say how many points you have.";
+    expect((await homeSummary(db({ feedback: { win: "w", gap: "g", fix }, fix: "structure" }), "s1")).latestFix).toEqual({ text: fix, check: "structure" });
+  });
+  test("How Waqas says it comes from the cards", () =>
+    expect(quotesFor(loadCards(), "structure")[0].quote).toBe("I have two opinions on this thing. Let me go step by step. Number one… Number two… and then end it."));
 });
 
 describe("Welcome form", () => {

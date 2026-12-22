@@ -99,7 +99,8 @@ export function Chat({ initial, initialLeft }: { initial: Message[]; initialLeft
   const send = useCallback(
     async (question: string, mode: Mode | null) => {
       const q = question.trim();
-      if (pending || done || (!q && !mode)) return;
+      // At the daily limit typed words still go: the server always answers a student in distress.
+      if (pending || (done && mode) || (!q && !mode)) return;
       setError(null);
       setRetry(null);
       setDraft("");
@@ -136,6 +137,7 @@ export function Chat({ initial, initialLeft }: { initial: Message[]; initialLeft
         setDraft(q);
         if (status === 429) {
           setLeft(0);
+          if (done) setError(CHAT_LIMIT_MESSAGE);
           setAnnounce(CHAT_LIMIT_MESSAGE);
         }
         else if (status === 403 && data.error === "no_consent") router.push("/welcome");
@@ -304,7 +306,6 @@ export function Chat({ initial, initialLeft }: { initial: Message[]; initialLeft
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           maxLength={MAX_QUESTION}
-          disabled={done}
           placeholder={done ? "Back tomorrow" : "Ask anything from the lecture"}
           autoComplete="off"
           enterKeyHint="send"
@@ -314,7 +315,6 @@ export function Chat({ initial, initialLeft }: { initial: Message[]; initialLeft
           type="submit"
           size="md"
           aria-label="Send question"
-          disabled={done}
           aria-disabled={busy || !draft.trim() || undefined}
           className="size-12 shrink-0 p-0"
         >

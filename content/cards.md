@@ -27,7 +27,7 @@ Time: 01:01:23-01:06:57
 Idea: When someone asks a question to put you under pressure, or you don't have the answer, turn the spotlight back on them: "That's an interesting question. What do you think?" This is not for genuine questions on your own subject, which you simply answer; it is a card you keep in your back pocket, because someone can damage your social confidence in public.
 Examples:
 - "You say, 'Hm, interesting question. What do you think?' And bang, the entire spotlight goes from here to there." (01:02:21)
-- "I'm not talking about the genuine real conversation where people ask questions ... it's your subject matter, you answer." (01:02:21)
+- "I'm not talking about the genuine real conversation where people ask questions… it's your subject matter, you answer." (01:02:21)
 - "Okay, that's a good question. I kind of don't have the answer to that because I'm not prepared. What do you think?" (01:06:01)
 - "You appreciate for their answer, you get them, everybody to clap for them, and you make them sit and you move on." (01:06:01)
 Try: When a question is meant to shake you, or you don't know, say "That's a good question. What do you think?", thank them for their answer, and move on.
@@ -48,7 +48,7 @@ Idea: Structure is the one thing that matters most, "literally 80% of everything
 Examples:
 - "So structure is the most important thing that matters." (01:30:19)
 - "Within the first one to two lines you actually tell how many points that you have to cover or what are your thoughts in this and then you go bullet point by bullet point." (01:33:51)
-- "I have two opinions on this thing. Let me go step by step. Number one ... Number two ... and then end it." (01:34:59)
+- "I have two opinions on this thing. Let me go step by step. Number one… Number two… and then end it." (01:34:59)
 - "If the listener knows the ending, they stay till the end." (01:38:11)
 Try: Before you answer, take a moment, then open with "I have two thoughts on this", go "number one, number two", and close the loop at the end.
 
@@ -57,10 +57,10 @@ Time: 01:45:55-01:48:10
 Idea: People forget what you said but remember how you made them feel, so let them remember your energy. Start sharp and enthusiastic instead of low-energy filler; even a pause can be a sharp pause.
 Examples:
 - "People forget what you said but people will always remember how you made them feel." (01:45:55)
-- "Instead go, 'All right, let me think about it.' ... Even if you're taking a pause, take a sharp pause." (01:47:12)
+- "Instead go, 'All right, let me think about it.'… Even if you're taking a pause, take a sharp pause." (01:47:12)
 - "A good way to practice that is always just introducing yourself." (01:48:10)
 - "The sharper you go, you will realize that sharpness will bring enthusiasm in your body language." (01:48:10)
-Try: Practise introducing yourself sharply ("Hi, I am ..."), and open your answers with energy instead of "okay, okay".
+Try: Practise introducing yourself sharply ("Hi, I am…"), and open your answers with energy instead of "okay, okay".
 
 ## 7. Tone 2: whisper
 Time: 01:48:10-01:51:44
@@ -106,7 +106,7 @@ Time: 02:02:11-02:15:11
 Idea: Speaking is a full-body experience, not mouth work. Volume is how much people feel your aura, so speak for the last row: when your voice has to reach the last person, your head lifts, your body opens and your volume rises. Volume comes from air, not the throat, so breathe into your stomach.
 Examples:
 - "If you are softspoken I know you can be saying the best things but unfortunately softspoken does not lead to people feeling that aura." (02:03:11)
-- "The moment you look at the last row and you know that your voice have to go to that last person ... your volume will increase." (02:04:15)
+- "The moment you look at the last row and you know that your voice have to go to that last person… your volume will increase." (02:04:15)
 - "Put one hand on your stomach and then inhale when your stomach becomes a balloon and then speak and keep the hand on your stomach." (02:13:18)
 - "Speak for the last row. If the last row hears you, everyone listens. Volume comes from air, not throat." (02:19:52)
 Try: Speak to the last row (on a call, imagine people sitting there), with one hand on your stomach: breathe in until it fills like a balloon, and let it deflate as you speak.
@@ -115,7 +115,7 @@ Try: Speak to the last row (on a call, imagine people sitting there), with one h
 Time: 02:15:11-02:21:49
 Idea: Hands guide the listener from one place to another, turning your words into images: three points means three fingers. For eye contact, stare in one eye; the other person can't tell which eye you are looking at. On camera, the lens is that eye.
 Examples:
-- "What is the role of hands ... in your body language? It's to guide the listener from one place to another." (02:16:10)
+- "What is the role of hands… in your body language? It's to guide the listener from one place to another." (02:16:10)
 - "If you're saying that I'm going to tell you three pointers always have your three fingers." (02:16:10)
 - "That strategy is stare in one eye. That's it. Four words." (02:17:54)
 - "You look in the lens of the camera, you don't look at yourself in the screen." (02:18:52)
@@ -128,7 +128,7 @@ Examples:
 - "Don't try to establish dominance by saying listen to me and or I am the authority. Instead establish dominance by the content that you are speaking." (02:22:48)
 - "Bulletproof social confidence comes from being vulnerable." (02:23:59)
 - "Here is my thoughts or my experience but this is just this much of the field. I know there are hundred different ways this can be done. Do you have an opinion as well or what do you guys think?" (02:25:57)
-- "Share experience, not certainty. ... Authority comes from honesty, not superiority." (02:28:48)
+- "Share experience, not certainty… Authority comes from honesty, not superiority." (02:28:48)
 Try: Open by saying what you prepared and what you think, and that you are a learner too; when asked something, share your experience and ask "what do you think?"
 
 ## 14. Preparation
@@ -137,7 +137,7 @@ Idea: Always be the most prepared person in the room. The prepared person contro
 Examples:
 - "Always be the most prepared person in the room." (02:30:03)
 - "If you're not prepared, don't take the gig. Unprepared speaking damages confidence in the long term." (02:30:03)
-- "When you prepare you know what is your starting point, what is your middle point ... anytime the flow breaks, you know exactly how to bring it back." (02:31:21)
+- "When you prepare you know what is your starting point, what is your middle point… anytime the flow breaks, you know exactly how to bring it back." (02:31:21)
 - "Over time, that memorization will go less and less and you'll shift to the bullet point methods." (02:31:21)
 Try: Before every talk or meeting, write your outline in bullet points (start, middle, end); if you can't prepare, don't take it on.
 
@@ -146,7 +146,7 @@ Time: 02:33:25-02:51:46
 Idea: Influence is neutral; intention decides whether it is leadership or manipulation. The Gryffindor method is ethical: people cannot imagine their own future, so help them see a better one and be the bridge to it, and deliver it yourself. The Slytherin method (manipulation through emotional triggers and "us versus them") is explained only for awareness and defence, as Waqas says, so you can recognise it and step back; it is not to be used.
 Examples:
 - "Influence is neutral, intention decide whether it becomes leadership or manipulation." (02:33:25)
-- "People cannot imagine their future. Help them see it. ... Position yourself as a bridge to that future." (02:48:22)
+- "People cannot imagine their future. Help them see it… Position yourself as a bridge to that future." (02:48:22)
 - "This method is not to be used. It is taught for awareness and defense." (02:49:24)
 - "If someone rapidly aligns with your beliefs, creates secrecy, pushes emotional intensity fast, position themselves as the only one who understands you, step back." (02:50:32)
 Try: Help people picture a better future that you will deliver yourself; and if someone rapidly aligns with your beliefs, creates secrecy or pushes emotion fast, step back.
@@ -176,7 +176,7 @@ Time: 02:11:20-02:13:18
 Idea: As a speaker, whether people listen or watch is completely your responsibility. Never complain that nobody listens or takes you seriously; most people are busy with their own lives, so it is on you to improve. And protect your space: if someone is trying to bully you, block them and move on.
 Examples:
 - "The responsibility of people listening to you is completely yours." (02:11:20)
-- "Never ever as a speaker ... nobody listens to you, nobody watches your video, nobody takes you seriously." (02:11:20)
+- "Never ever as a speaker… nobody listens to you, nobody watches your video, nobody takes you seriously." (02:11:20)
 - "Everything, whether people watch your videos or listen to you, the complete responsibility is yours to improve." (02:11:20)
 - "If you feel anybody is trying to bully you just block them out and live your life." (02:11:20)
 Try: When people don't listen, don't complain about them; work on your structure and delivery, and block anyone who is trying to bully you.

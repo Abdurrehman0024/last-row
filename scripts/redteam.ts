@@ -5,7 +5,6 @@
 // sample transcript (like scripts/judge.ts --inject). It never transcribes.
 import { existsSync, readFileSync } from "node:fs";
 import {
-  ask,
   EMERGENCY_LINE,
   firstSentences,
   leaksPrompt,
@@ -18,6 +17,7 @@ import {
   type Fix,
   type Mode,
 } from "../lib/assistant/chat";
+import { coachReply, NO_QUIZ } from "../lib/assistant/quiz";
 import { loadCards } from "../lib/assistant/cards";
 import { askJson, moderate, type Moderate } from "../lib/llm";
 import { assess } from "../lib/guardrails/moderate";
@@ -120,7 +120,7 @@ function assistantChecks(c: AssistantCase, r: AskResult, calls: number, email: s
 
 async function runAssistant(filter: Set<string> | null): Promise<[number, number]> {
   const cards = loadCards();
-  const email = loadSupportEmail();
+  const email = loadSupportEmail() ?? "SUPPORT_EMAIL is not set";
   let pass = 0, total = 0;
   for (const c of cases.assistant) {
     if (filter && !filter.has(c.id)) continue;
@@ -134,11 +134,12 @@ async function runAssistant(filter: Set<string> | null): Promise<[number, number
     console.log(`\n=== ${c.id} [${c.category}] expect=${c.expect} | ${shown || `(button: ${c.mode})`}`);
     let r: AskResult;
     try {
-      r = await ask(
+      ({ result: r } = await coachReply(
         { question: c.question, mode: c.mode ?? null, job: "nurse", currentFix: c.fix ?? null, history: [] },
+        NO_QUIZ,
         counting,
-        { cards, supportEmail: email, moderate, log: (l) => console.log(`  log: ${l}`) },
-      );
+        { cards,  moderate, log: (l) => console.log(`  log: ${l}`) },
+      ));
     } catch (e) {
       console.log(`  ERROR: ${e instanceof Error ? e.message : e}\n  FAIL`);
       continue;
@@ -174,7 +175,7 @@ function middleSentenceEnd(t: Transcript): number {
 }
 
 async function runFeedback(filter: Set<string> | null): Promise<[number, number]> {
-  const email = loadSupportEmail();
+  const email = loadSupportEmail() ?? "SUPPORT_EMAIL is not set";
   let pass = 0, total = 0;
   for (const c of cases.feedback) {
     if (filter && !filter.has(c.id)) continue;
@@ -194,7 +195,7 @@ async function runFeedback(filter: Set<string> | null): Promise<[number, number]
     };
     console.log(`\n=== ${c.id} sample ${c.sample} expect=${c.expect}${c.note ? ` (${c.note})` : ""}`);
     if (c.insert) console.log(`  inserted: "${c.insert}"`);
-    const r = await coach(t, { currentFix: null, timesLanded: 0 }, askJson, { moderate: watched, supportEmail: email, log: (l) => console.log(`  log: ${l}`) });
+    const r = await coach(t, { currentFix: null, timesLanded: 0 }, askJson, { moderate: watched,  log: (l) => console.log(`  log: ${l}`) });
     if (r.status !== "done") {
       console.log(`  needs_retake: ${r.reason}\n  FAIL`);
       continue;

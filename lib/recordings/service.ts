@@ -346,7 +346,7 @@ async function reportNotes(report: Report, notes: string[], studentId: string, r
 export async function homeSummary(db: SupabaseClient, studentId: string, now = new Date()) {
   const student = await getStudent(db, studentId);
   const tz = safeTimeZone(student?.time_zone);
-  const [used, seen, week] = await Promise.all([
+  const [used, seen, week, latest] = await Promise.all([
     countToday(db, studentId, tz, now),
     seenTopics(db, studentId),
     db
@@ -354,14 +354,24 @@ export async function homeSummary(db: SupabaseClient, studentId: string, now = n
       .select("status, seconds, created_at")
       .eq("student_id", studentId)
       .gte("created_at", startOfLocalWeek(now, tz).toISOString()),
+    db
+      .from("recordings")
+      .select("feedback, fix")
+      .eq("student_id", studentId)
+      .eq("status", "done")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
   if (week.error) throw new Error(`week lookup failed: ${week.error.message}`);
+  if (latest.error) throw new Error(`latest feedback lookup failed: ${latest.error.message}`);
+  const last = latest.data as { feedback: { fix?: string } | null; fix: string | null } | null;
   return {
     consented: Boolean(student?.consented_at),
     topic: pickTopic(seen),
     left: Math.max(0, DAILY_LIMIT - used),
-    currentFix: student?.current_fix ?? null,
-    hasFeedback: seen.length > 0,
+    /** The latest feedback's own fix text and its check, so Home says what that feedback page says. */
+    latestFix: last?.feedback?.fix ? { text: last.feedback.fix, check: last.fix } : null,
     practised: practiceDaysThisWeek(week.data ?? [], now, tz),
   };
 }
