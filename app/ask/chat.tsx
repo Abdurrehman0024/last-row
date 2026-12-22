@@ -177,6 +177,9 @@ export function Chat({ initial, initialLeft }: { initial: Message[]; initialLeft
   };
 
   const busy = pending !== null;
+  // The four buttons are only a way to begin: gone once the student types or the chat has a message.
+  // After that the same words, typed, do the same job (typedMode in lib/assistant/quiz.ts).
+  const showStarters = messages.length === 0 && !busy && draft === "";
 
   return (
     <Screen className="h-dvh gap-4">
@@ -199,12 +202,25 @@ export function Chat({ initial, initialLeft }: { initial: Message[]; initialLeft
         aria-busy={busy}
         className="chat-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain py-1"
       >
-        {messages.length === 0 && !busy ? (
-          <p className="my-auto text-center text-[15px] leading-relaxed text-muted">
-            Ask anything from Waqas&apos;s lecture,
-            <br />
-            or tap a button below.
-          </p>
+        {showStarters ? (
+          <div className="my-auto flex flex-col gap-2">
+            <p className="mb-2 text-center text-[15px] leading-relaxed text-muted">
+              Ask anything from Waqas&apos;s lecture, or start here.
+            </p>
+            {MODES.map((mode) => (
+              <Button
+                key={mode}
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={done}
+                onClick={() => send("", mode)}
+                className="h-12 w-full bg-surface font-medium"
+              >
+                {MODE_LABELS[mode]}
+              </Button>
+            ))}
+          </div>
         ) : null}
 
         {messages.map((m, i) => (
@@ -273,23 +289,6 @@ export function Chat({ initial, initialLeft }: { initial: Message[]; initialLeft
           )}
         </div>
       ) : null}
-
-      <div className="grid grid-cols-2 gap-2">
-        {MODES.map((mode) => (
-          <Button
-            key={mode}
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={done}
-            aria-disabled={busy || undefined}
-            onClick={() => send(draft, mode)}
-            className="w-full bg-surface px-3 text-[14px] font-medium"
-          >
-            {MODE_LABELS[mode]}
-          </Button>
-        ))}
-      </div>
 
       <form
         className="flex items-center gap-2"
