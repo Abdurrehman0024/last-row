@@ -197,7 +197,7 @@ export function Chat({ initial, initialLeft }: { initial: Message[]; initialLeft
         onScroll={onScroll}
         aria-label="Conversation"
         aria-busy={busy}
-        className="-mx-2 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-2 py-1"
+        className="chat-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain py-1"
       >
         {messages.length === 0 && !busy ? (
           <p className="my-auto text-center text-[15px] leading-relaxed text-muted">
@@ -235,7 +235,7 @@ export function Chat({ initial, initialLeft }: { initial: Message[]; initialLeft
                     "ml-auto inline-flex min-h-11 min-w-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors",
                     m.helpful === true
                       ? "border-control bg-surface-2 text-text"
-                      : "border-line bg-transparent text-muted hover:bg-surface hover:text-text",
+                      : "border-line bg-transparent text-muted hover:bg-surface-2 hover:text-text",
                   )}
                 >
                   {m.helpful === true ? <Check className="size-4" aria-hidden="true" strokeWidth={2} /> : null}

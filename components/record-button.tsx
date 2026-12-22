@@ -2,7 +2,8 @@ import * as React from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-// The one amber control. A circle with a dark dot (record) or a dark square (stop).
+// The one yellow control. A circle with a black dot (record) or a black square (stop).
+// The ring takes the text colour: yellow alone is too faint against cream.
 const SIZES = {
   lg: { ring: "size-[132px]", record: "size-11", stop: "size-10 rounded-[8px]" },
   md: { ring: "size-24", record: "size-[34px]", stop: "size-[30px] rounded-[6px]" },
@@ -16,7 +17,7 @@ function Face({ size = "lg", kind = "record" }: Pick<Common, "size" | "kind">) {
     <span
       aria-hidden="true"
       className={cn(
-        "flex items-center justify-center rounded-full bg-amber transition-[filter,opacity] duration-150 group-hover:brightness-105 group-active:brightness-90",
+        "flex items-center justify-center rounded-full border-[3px] border-text bg-yellow transition-[filter,opacity] duration-150 group-hover:brightness-105 group-active:brightness-90",
         "group-focus-visible:outline-2 group-focus-visible:outline-offset-4 group-focus-visible:outline-text",
         s.ring,
       )}
@@ -24,7 +25,7 @@ function Face({ size = "lg", kind = "record" }: Pick<Common, "size" | "kind">) {
       {/* Dot to square in place (Home's one-tap recorder), so the button morphs instead of being replaced. */}
       <span
         className={cn(
-          "bg-on-amber transition-[width,height,border-radius] duration-300 ease-house",
+          "bg-on-yellow transition-[width,height,border-radius] duration-300 ease-house",
           kind === "record" ? cn("rounded-full", s.record) : s.stop,
         )}
       />

@@ -1,38 +1,46 @@
 @import "tailwindcss";
 
 /*
-  Last Row design tokens. Dark only: the app is a theatre.
+  Last Row design tokens. The palette is inspired by Kaabil (https://kaabil.school): cream, white,
+  black, yellow, rust, deep teal. Font, shapes and name are Last Row's own.
   Components use these names (bg-bg, text-muted, border-line ...), never raw hex.
   Every text pair is checked for 4.5:1 or more in tests/contrast.test.ts, which reads this file.
 */
 @theme {
   --color-*: initial;
 
-  /* The room */
-  --color-bg: #0f0d0b;
-  --color-bg-dim: #070605; /* while recording, the house lights go down */
-  --color-surface: #1a1714;
-  --color-surface-2: #26211c;
-  --color-line: #3a332b; /* decorative dividers and card edges */
-  --color-control: #6e655a; /* edges of inputs and checkboxes, 3:1 against bg and surface */
+  /* The page */
+  --color-bg: #f7f4ec;
+  --color-surface: #ffffff;
+  --color-surface-2: #ece7da;
+  --color-line: #e6e2d8; /* decorative dividers and card edges */
+  --color-control: #7d786d; /* edges of inputs and checkboxes, 3:1 against bg and surface */
 
   /* Text */
-  --color-text: #f3ecdf;
-  --color-muted: #c9c0b2;
-  --color-subtle: #b3a999;
-  --color-dim-muted: #a79e91; /* recording screen only, on bg-dim */
-  --color-dim-subtle: #8c8377; /* recording screen only, on bg-dim */
+  --color-text: #000000;
+  --color-muted: #45443f;
+  --color-subtle: #5f5c54;
+  --color-rust: #8d4635; /* the small label above a section */
 
-  /* The one accent: record button and "Your one fix" only */
-  --color-amber: #f0a63a;
-  --color-on-amber: #1a1209;
+  /* The one accent: record button and "Your one fix" only. Never as text on a light background. */
+  --color-yellow: #ffde59;
+  --color-on-yellow: #000000;
 
-  /* Feedback screen: the lights come back up */
-  --color-lit: #2a251f;
-  --color-lit-surface: #332d26;
-  --color-lit-line: #4a4239;
-  --color-lit-text: #f7f1e6;
-  --color-lit-muted: #cfc5b5;
+  /* Recording: the screen turns deep teal. .tone-dim below swaps these in. */
+  --color-bg-dim: #11474b;
+  --color-dim-surface: #17656b;
+  --color-dim-line: #3b7d82;
+  --color-dim-control: #b9d2cf;
+  --color-dim-text: #ffffff;
+  --color-dim-muted: #dbe8e6;
+  --color-dim-subtle: #b9d2cf;
+
+  /* Feedback screen: white */
+  --color-lit: #ffffff;
+  --color-lit-surface: #f7f4ec;
+  --color-lit-line: #e6e2d8;
+  --color-lit-text: #000000;
+  --color-lit-muted: #45443f;
 
   --radius-control: 12px;
   --radius-card: 18px;
@@ -46,7 +54,7 @@
 
 @layer base {
   html {
-    color-scheme: dark;
+    color-scheme: light;
     background-color: var(--color-bg);
     -webkit-text-size-adjust: 100%;
   }
@@ -95,6 +103,17 @@
   text-transform: uppercase;
 }
 
+/* Recording: everything inside the screen reads the dim colours, so no component needs a dark variant. */
+.tone-dim {
+  --color-surface: var(--color-dim-surface);
+  --color-line: var(--color-dim-line);
+  --color-control: var(--color-dim-control);
+  --color-text: var(--color-dim-text);
+  --color-muted: var(--color-dim-muted);
+  --color-subtle: var(--color-dim-subtle);
+  --color-rust: var(--color-dim-subtle);
+}
+
 /* The page column: phone width, centred on larger screens, clear of notches and the home bar. */
 @utility screen-column {
   margin-inline: auto;
@@ -139,6 +158,61 @@
 }
 .wait-in {
   animation: wait-in 0.4s var(--ease-house) both;
+}
+
+/*
+  Scrollbars, for mouse users (phones keep their own, which hides itself): a slim pill, no track, no
+  arrows. In the chat it rests pale and warms to rust while the pointer is over the conversation.
+*/
+@property --scroll-pill {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #cbc3b1;
+}
+/* The conversation. The bar sits in the page margin, so the bubbles line up with the box below. */
+.chat-scroll {
+  margin-inline: -8px -16px;
+  padding-inline: 8px 16px;
+}
+@media (hover: hover) and (pointer: fine) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-button {
+    display: none;
+  }
+  ::-webkit-scrollbar-thumb {
+    min-height: 44px;
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background: var(--scroll-pill) content-box;
+  }
+  /* Under the pointer or being dragged, it fills out. */
+  ::-webkit-scrollbar-thumb:hover,
+  ::-webkit-scrollbar-thumb:active {
+    border-width: 1px;
+    background-color: var(--color-rust);
+  }
+  .chat-scroll {
+    padding-right: 6px;
+    scrollbar-gutter: stable;
+    transition: --scroll-pill 0.35s var(--ease-house);
+  }
+  .chat-scroll:hover {
+    --scroll-pill: var(--color-rust);
+  }
+  /* Firefox has no pill styling: thin, same colours. */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--scroll-pill) transparent;
+    }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -43,12 +43,12 @@ async function Today() {
   const fix = home.latestFix;
   const waqas = fix ? quotesFor(loadCards(), fixKey(fix.check))[0] : undefined;
 
-  // The recorder lives on Home itself: one tap on the amber button starts recording in place.
+  // The recorder lives on Home itself: one tap on the yellow button starts recording in place.
   return (
     <HomeRecorder topic={home.topic} left={home.left} practised={home.practised}>
       {fix ? (
-        <section aria-labelledby="fix-heading" className="flex flex-col gap-2 rounded-card border border-amber bg-surface px-[18px] pt-[18px] pb-5">
-          <h2 id="fix-heading" className="eyebrow font-semibold tracking-[0.12em] text-amber">
+        <section aria-labelledby="fix-heading" className="flex flex-col gap-2 rounded-card bg-yellow px-[18px] pt-[18px] pb-5 text-on-yellow">
+          <h2 id="fix-heading" className="eyebrow font-semibold">
             Your one fix
           </h2>
           <p className="text-[17px] leading-[1.45]">
@@ -61,7 +61,7 @@ async function Today() {
           )}
         </section>
       ) : (
-        <p className="rounded-card border border-line px-[18px] py-4 text-[15px] leading-relaxed text-muted">
+        <p className="rounded-card border border-line bg-surface px-[18px] py-4 text-[15px] leading-relaxed text-muted">
           Record your first talk to get your one fix.
         </p>
       )}

@@ -77,7 +77,7 @@ export function PlayRecording({
         aria-busy={state === "loading" || undefined}
         className={cn(
           "flex h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-[15px] font-semibold transition-colors duration-150",
-          lit ? "border-lit-line text-lit-text hover:bg-lit-surface" : "border-line text-text hover:bg-surface active:bg-surface-2",
+          lit ? "border-control text-lit-text hover:bg-lit-surface" : "border-control text-text hover:bg-surface active:bg-surface-2",
         )}
       >
         {playing ? <Pause className="size-[18px]" aria-hidden="true" strokeWidth={2} /> : <Play className="size-[18px]" aria-hidden="true" strokeWidth={2} />}

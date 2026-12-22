@@ -4,19 +4,19 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 import { Dots } from "@/components/waiting";
 
-// shadcn/ui Button, restyled to Last Row's tokens. Amber is not a variant on purpose:
+// shadcn/ui Button, restyled to Last Row's tokens. Yellow is not a variant on purpose:
 // it belongs to the record button and "Your one fix" only (see RecordButton).
 const buttonVariants = cva(
   "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap font-semibold transition-[background-color,color,opacity] duration-150 select-none disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
   {
     variants: {
       variant: {
-        // Light pill on the dark room: the main action when it isn't recording.
+        // Black pill: the main action when it isn't recording.
         primary: "rounded-full bg-text text-bg hover:bg-muted active:bg-subtle",
-        // On the lit feedback screen.
-        lit: "rounded-full bg-lit-text text-surface hover:bg-lit-muted active:bg-lit-muted",
-        outline: "rounded-full border border-line bg-transparent text-text hover:bg-surface active:bg-surface-2",
-        ghost: "rounded-full bg-transparent font-medium text-muted hover:bg-surface hover:text-text active:bg-surface-2",
+        // On the white feedback screen.
+        lit: "rounded-full bg-lit-text text-lit hover:bg-lit-muted active:bg-lit-muted",
+        outline: "rounded-full border border-control bg-transparent text-text hover:bg-surface-2 active:bg-surface-2",
+        ghost: "rounded-full bg-transparent font-medium text-muted hover:bg-surface-2 hover:text-text active:bg-surface-2",
       },
       size: {
         lg: "h-14 w-full px-6 text-base",

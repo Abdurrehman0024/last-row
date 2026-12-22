@@ -58,7 +58,7 @@ async function Recordings() {
 
       {pair && (
         <section aria-labelledby="first-vs-latest" className="flex flex-col gap-4 rounded-card border border-line bg-surface px-[18px] pt-4 pb-5">
-          <h2 id="first-vs-latest" className="eyebrow font-semibold text-subtle">
+          <h2 id="first-vs-latest" className="eyebrow text-rust">
             First vs latest
           </h2>
           {(
@@ -87,7 +87,7 @@ async function Recordings() {
             <li key={r.id}>
               <Link
                 href={`/recordings/${r.id}`}
-                className="flex flex-col gap-1 rounded-card border border-line px-4 py-3.5 hover:bg-surface active:bg-surface-2"
+                className="flex flex-col gap-1 rounded-card border border-line bg-surface px-4 py-3.5 hover:bg-surface-2 active:bg-surface-2"
               >
                 <span className="flex justify-between gap-3 text-sm text-subtle">
                   <span>{formatWhen(r.created_at, tz)}</span>

@@ -1,5 +1,5 @@
 // Pure logic behind the one-tap recorder on Home (app/home/recorder.tsx): the stages, what the
-// one amber button shows in each, and the plain-words messages. No React, no browser objects.
+// one yellow button shows in each, and the plain-words messages. No React, no browser objects.
 import type { Pending } from "./pending";
 
 export type Stage =
@@ -15,7 +15,7 @@ export type Stage =
 
 export const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
-/** Recording or saving: the house lights go down and the rest of Home steps back (faded, inert). */
+/** Recording or saving: the rest of Home steps back (faded, inert). */
 export const isLive = (stage: Stage) => stage.name === "recording" || stage.name === "saving";
 
 export type ButtonView = {
@@ -26,7 +26,7 @@ export type ButtonView = {
 };
 
 /**
- * What the one amber button shows, or null when it is hidden (a decision is needed first,
+ * What the one yellow button shows, or null when it is hidden (a decision is needed first,
  * or the daily limit is reached). It is the SAME button element in every non-null case,
  * so it morphs in place and keeps focus.
  */

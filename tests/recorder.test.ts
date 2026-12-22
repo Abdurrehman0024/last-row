@@ -5,7 +5,7 @@ import { MIN_SECONDS } from "../lib/recordings/rules";
 
 const take = { key: "local-1", recordingId: null, blob: new Blob(), mimeType: "audio/mp4", seconds: 30, savedAt: 0 };
 
-describe("the one amber button morphs in place", () => {
+describe("the one yellow button morphs in place", () => {
   test("idle is a record button; recording is the stop button", () => {
     expect(buttonFor({ name: "idle" })).toEqual({ kind: "record", label: "Start recording", caption: "Tap to record", busy: false });
     expect(buttonFor({ name: "recording" })).toMatchObject({ kind: "stop", label: "Stop recording", busy: false });

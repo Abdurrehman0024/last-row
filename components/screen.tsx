@@ -2,11 +2,11 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 const TONES = {
-  // The room.
+  // Cream, the everyday page.
   default: "bg-bg text-text",
-  // Recording: the house lights go down.
-  dim: "bg-bg-dim text-text",
-  // Feedback: the lights come back up.
+  // Recording: deep teal, and the colours inside flip with it (globals.css).
+  dim: "tone-dim bg-bg-dim text-text",
+  // Feedback: white.
   lit: "bg-lit text-lit-text",
 } as const;
 
@@ -31,5 +31,5 @@ export function Screen({
 
 /** The quiet "LAST ROW" mark at the top of a screen. */
 export function Brand({ className }: { className?: string }) {
-  return <p className={cn("eyebrow text-subtle", className)}>Last Row</p>;
+  return <p className={cn("eyebrow text-rust", className)}>Last Row</p>;
 }

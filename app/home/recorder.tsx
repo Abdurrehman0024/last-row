@@ -48,7 +48,7 @@ function audioForSpotlight(): AudioContext | null {
 const fade = "transition-opacity duration-300 ease-house";
 
 /**
- * Home, with the recorder built in: one tap on the amber button asks for the microphone and
+ * Home, with the recorder built in: one tap on the yellow button asks for the microphone and
  * camera and starts recording right there, like a phone's voice recorder. The topic never
  * moves; the button turns into the stop button in place; the timer and the camera tile appear
  * in space that is already laid out; the rest of Home fades back and goes inert.
@@ -311,7 +311,7 @@ export function HomeRecorder({
   const hasNotice = showWaiting || ["too_short", "interrupted", "upload_failed", "mic_error"].includes(stage.name);
 
   return (
-    <Screen tone={live ? "dim" : "default"} frameClassName="duration-300">
+    <Screen tone={recording ? "dim" : "default"} frameClassName="duration-300">
       {/* The spotlight sits in its own clipped layer so it never adds scrolling. */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
         {recording && <Spotlight stream={stream} audio={audio} />}
@@ -336,7 +336,7 @@ export function HomeRecorder({
       </header>
 
       <section className="relative flex flex-col gap-2.5">
-        <p className="eyebrow text-subtle">Today&apos;s topic</p>
+        <p className="eyebrow text-rust">Today&apos;s topic</p>
         <h1 className="text-[30px] leading-[1.18] font-semibold">{topic}</h1>
         <p className="text-[15px] text-muted">
           Speak for 1 to 3 minutes. {left > 0 && <>Recordings left today: {left}.</>}

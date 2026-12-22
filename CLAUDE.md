@@ -28,8 +28,13 @@ Owner: Abdur Rehman (GitHub Abdurrehman0024, repo last-row, branch main).
    Never commit .env.local, samples/, private/, .next/, audio or video.
 7. Design: minimal, efficient, only what adds value. NO em or en dashes in any UI copy (model text is
    cleaned at display time by noDashes() in lib/ui/plain-text.ts). No typical AI-website look (no
-   gradients, glows, emoji, filler). Dark theatre theme; amber (#F0A63A) ONLY for the record/stop button
-   and "Your one fix". Inter font only. 44 px targets, 4.5:1 contrast, reduced motion respected.
+   gradients, glows, emoji, filler). Colours INSPIRED by Kaabil (https://kaabil.school),
+   not a copy (owner, 2026-12-23: never their fonts, square capital-letter buttons or colour
+   strip). Cream #F7F4EC and white, black text and main buttons, rust (#8D4635) small labels; recording
+   turns deep teal (.tone-dim in app/globals.css). Yellow (#FFDE59) ONLY for the record/stop button and
+   "Your one fix", never as text on a light background. Our own: Inter font only, rounded shapes.
+   Their logo appears in ONE place, at the owner's request: the block mark as the tab icon (app/favicon.ico).
+   44 px targets, 4.5:1 contrast, reduced motion respected.
    Errors stay calm: bold message + a small shake, no red boxes (owner rejected the alarming version).
 8. Before marking anything done, run its tests/checks yourself and show the evidence.
 

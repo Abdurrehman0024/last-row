@@ -48,7 +48,7 @@ function Teaches({ quotes, clip }: { quotes: Teachings[keyof Teachings]; clip: C
   if (!quotes.length && !clip) return null;
   return (
     <section aria-labelledby="teaches" className="flex flex-col gap-3 border-t border-lit-line pt-5">
-      <h2 id="teaches" className="eyebrow font-semibold tracking-[0.1em] text-lit-muted">
+      <h2 id="teaches" className="eyebrow text-rust">
         What Waqas teaches
       </h2>
       {quotes.map((q) => (
@@ -220,7 +220,7 @@ function View({ row, notice, busy, serverTrouble, countdown, onRetry, teach, cli
     return (
       <Screen>
         {live}
-        <p className="eyebrow text-subtle">Your recording</p>
+        <p className="eyebrow text-rust">Your recording</p>
         <h1 ref={heading} tabIndex={-1} className={h1}>
           We couldn&apos;t find that recording.
         </h1>
@@ -262,7 +262,7 @@ function View({ row, notice, busy, serverTrouble, countdown, onRetry, teach, cli
         <Screen tone={tone} className="gap-[22px]">
           {live}
           <header className="flex flex-col gap-1.5">
-            <h1 ref={heading} tabIndex={-1} className="eyebrow text-lit-muted outline-none">
+            <h1 ref={heading} tabIndex={-1} className="eyebrow text-rust outline-none">
               Your feedback
             </h1>
             <p className="text-sm text-lit-muted">
@@ -274,7 +274,7 @@ function View({ row, notice, busy, serverTrouble, countdown, onRetry, teach, cli
           {f ? (
             <>
               <section aria-labelledby="win" className="flex flex-col gap-1.5">
-                <h2 id="win" className="eyebrow font-semibold tracking-[0.1em] text-lit-muted">
+                <h2 id="win" className="eyebrow text-rust">
                   What worked
                 </h2>
                 <p className="text-[17px] leading-normal">
@@ -282,14 +282,14 @@ function View({ row, notice, busy, serverTrouble, countdown, onRetry, teach, cli
                 </p>
               </section>
               <section aria-labelledby="gap" className="flex flex-col gap-1.5">
-                <h2 id="gap" className="eyebrow font-semibold tracking-[0.1em] text-lit-muted">
+                <h2 id="gap" className="eyebrow text-rust">
                   What held it back
                 </h2>
                 <p className="text-[17px] leading-normal">
                   <Said text={f.gap} />
                 </p>
               </section>
-              <section aria-labelledby="fix" className="flex flex-col gap-2.5 rounded-[20px] bg-amber px-5 pt-[22px] pb-6 text-on-amber">
+              <section aria-labelledby="fix" className="flex flex-col gap-2.5 rounded-card bg-yellow px-5 pt-[22px] pb-6 text-on-yellow">
                 <h2 id="fix" className="eyebrow font-bold">
                   Your one fix
                 </h2>
@@ -321,7 +321,7 @@ function View({ row, notice, busy, serverTrouble, countdown, onRetry, teach, cli
       return (
         <Screen tone={tone} className="gap-5 px-7">
           {live}
-          <p className="eyebrow text-subtle">Your recording</p>
+          <p className="eyebrow text-rust">Your recording</p>
           <div className="flex flex-1 flex-col justify-center gap-4">
             <h1 ref={heading} tabIndex={-1} className={h1}>
               {first}
@@ -345,7 +345,7 @@ function View({ row, notice, busy, serverTrouble, countdown, onRetry, teach, cli
       return (
         <Screen tone={tone} className="gap-5 px-7">
           {live}
-          <p className="eyebrow text-subtle">Your recording</p>
+          <p className="eyebrow text-rust">Your recording</p>
           <div className="flex flex-1 flex-col justify-center gap-4">
             <h1 ref={heading} tabIndex={-1} className={h1}>
               {words.title}
